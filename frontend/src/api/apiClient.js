@@ -1,0 +1,43 @@
+import axios from 'axios';
+
+const API_BASE = '/api';
+
+export const registerIssuerApi = async (name, customId) => {
+  const res = await axios.post(`${API_BASE}/issuer/register`, { name, customId });
+  return res.data;
+};
+
+export const issueCredentialApi = async (payload) => {
+  const res = await axios.post(`${API_BASE}/issuer/issue`, payload);
+  return res.data;
+};
+
+export const getIssuersApi = async () => {
+  const res = await axios.get(`${API_BASE}/issuer/list`);
+  return res.data;
+};
+
+export const registerHolderApi = async (name, customId) => {
+  const res = await axios.post(`${API_BASE}/holder/register`, { name, customId });
+  return res.data;
+};
+
+export const getHoldersApi = async () => {
+  const res = await axios.get(`${API_BASE}/holder/list`);
+  return res.data;
+};
+
+export const getHolderCredentialsApi = async (holderId) => {
+  const res = await axios.get(`${API_BASE}/holder/${holderId}/credentials`);
+  return res.data;
+};
+
+export const verifyCredentialApi = async (payload) => {
+  const res = await axios.post(`${API_BASE}/verifier/verify`, payload);
+  return res.data;
+};
+
+export const getTransactionsApi = async (credentialId = 'all') => {
+  const res = await axios.get(`${API_BASE}/verifier/transactions/${credentialId}`);
+  return res.data;
+};
