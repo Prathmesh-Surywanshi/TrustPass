@@ -39,7 +39,8 @@ async function verifyCredential(req, res) {
       }
     }
 
-    // 4. Check Data Hash & Signature
+    // 4. Check Data Hash & Signature & Revocation Status
+    const isRevoked = credential.status === 'revoked';
     const recomputedHash = hashData(parsedData);
     const tampered = recomputedHash !== credential.dataHash;
     const sigValid = !tampered && verifySignature(credential.dataHash, credential.signature, issuer.publicKey);
@@ -49,7 +50,9 @@ async function verifyCredential(req, res) {
     let ruleEvaluated = false;
     let actualValue = null;
 
-    if (sigValid) {
+    if (isRevoked) {
+      result = 'revoked';
+    } else if (sigValid) {
       if (ruleField && parsedData && Object.prototype.hasOwnProperty.call(parsedData, ruleField)) {
         actualValue = parsedData[ruleField];
         const numActual = Number(actualValue);
@@ -98,8 +101,9 @@ async function verifyCredential(req, res) {
       credentialId,
       verifierName: verifierName || 'Anonymous Verifier',
       ruleApplied: ruleField ? `${ruleField} ${ruleOperator || '=='} ${ruleValue}` : 'Signature & Anti-Tamper Check Only',
-      signatureValid: sigValid,
+      signatureValid: sigValid && !isRevoked,
       tampered,
+      isRevoked,
       actualValue: actualValue !== null ? String(actualValue) : 'N/A',
       result,
       checkedAt: new Date().toISOString(),

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { registerIssuerApi, issueCredentialApi, getIssuersApi } from '../api/apiClient';
-import { Building2, Key, Award, CheckCircle2, Copy, Sparkles } from 'lucide-react';
+import { registerIssuerApi, issueCredentialApi, getIssuersApi, revokeCredentialApi } from '../api/apiClient';
+import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert } from 'lucide-react';
 
 export default function IssuerDashboard() {
   // Issuer Registration State
@@ -16,6 +16,9 @@ export default function IssuerDashboard() {
   const [dataJson, setDataJson] = useState(
     JSON.stringify({ name: 'Rahul Sharma', PCM: 89, rollNo: '2026-CS-101', issuedAt: '2026-08-11' }, null, 2)
   );
+
+  // Revoke State
+  const [revokeCredId, setRevokeCredId] = useState('');
 
   const [createdCred, setCreatedCred] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -88,6 +91,25 @@ export default function IssuerDashboard() {
       setLoading(false);
     }
   };
+
+  const handleRevokeCredential = async (e) => {
+    e.preventDefault();
+    if (!revokeCredId) return;
+    setLoading(true);
+    setMsg({ type: '', text: '' });
+    try {
+      const res = await revokeCredentialApi(revokeCredId, selectedIssuerId);
+      if (res.success) {
+        setMsg({ type: 'warning', text: `Credential ${revokeCredId} has been REVOKED.` });
+        setRevokeCredId('');
+      }
+    } catch (err) {
+      setMsg({ type: 'danger', text: err.response?.data?.error || err.message });
+    } finally {
+      setLoading(false);
+    }
+  };
+
 
   const loadSample = (type) => {
     if (type === 'marksheet_pass') {
@@ -167,7 +189,7 @@ export default function IssuerDashboard() {
           {registeredIssuer && (
             <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: 8 }}>
-                ACTIVE ISSUER DENTITY:
+                ACTIVE ISSUER IDENTITY:
               </div>
               <div style={{ marginBottom: 8 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Issuer ID: </span>
@@ -179,6 +201,25 @@ export default function IssuerDashboard() {
               </div>
             </div>
           )}
+
+          <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
+            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--accent-rose)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+              <ShieldAlert size={16} /> Revoke Credential
+            </div>
+            <form onSubmit={handleRevokeCredential} style={{ display: 'flex', gap: 8 }}>
+              <input
+                type="text"
+                className="form-input"
+                style={{ fontSize: '0.85rem' }}
+                placeholder="Target CRED-ID to Revoke"
+                value={revokeCredId}
+                onChange={(e) => setRevokeCredId(e.target.value)}
+              />
+              <button type="submit" className="btn btn-secondary" style={{ borderColor: 'var(--accent-rose)', color: 'var(--accent-rose)', fontSize: '0.8rem' }} disabled={loading}>
+                Revoke
+              </button>
+            </form>
+          </div>
         </div>
 
         {/* Panel 2: Issue Credential Form */}

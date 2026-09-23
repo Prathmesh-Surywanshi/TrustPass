@@ -211,7 +211,14 @@ export default function HolderDashboard() {
               <div key={cred.credentialId} className="cred-card">
                 <div className="cred-header">
                   <span className="cred-id">{cred.credentialId}</span>
-                  <span className="badge badge-info">{cred.schemaType || 'marksheet'}</span>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <span className="badge badge-info">{cred.schemaType || 'marksheet'}</span>
+                    {cred.status === 'revoked' ? (
+                      <span className="badge badge-danger">REVOKED</span>
+                    ) : (
+                      <span className="badge badge-success">ACTIVE</span>
+                    )}
+                  </div>
                 </div>
 
                 <div style={{ fontSize: '0.9rem', margin: '8px 0', color: 'var(--text-secondary)' }}>

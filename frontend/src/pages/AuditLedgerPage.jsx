@@ -132,6 +132,8 @@ export default function AuditLedgerPage() {
                     <td>
                       {tx.result === 'eligible' ? (
                         <span className="badge badge-success">✅ ELIGIBLE</span>
+                      ) : tx.result === 'revoked' ? (
+                        <span className="badge badge-warning">🚫 REVOKED</span>
                       ) : (
                         <span className="badge badge-danger">❌ NOT ELIGIBLE</span>
                       )}

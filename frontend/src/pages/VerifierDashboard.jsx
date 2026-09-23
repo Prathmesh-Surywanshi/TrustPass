@@ -179,6 +179,11 @@ export default function VerifierDashboard() {
                 <CheckCircle2 size={32} color="var(--accent-emerald)" />
                 <span style={{ color: 'var(--accent-emerald)' }}>✅ ELIGIBLE & VALID CREDENTIAL</span>
               </>
+            ) : verifyResult.transaction.result === 'revoked' ? (
+              <>
+                <ShieldAlert size={32} color="var(--accent-rose)" />
+                <span style={{ color: 'var(--accent-rose)' }}>🚫 CREDENTIAL REVOKED BY ISSUER</span>
+              </>
             ) : (
               <>
                 <XCircle size={32} color="var(--accent-rose)" />

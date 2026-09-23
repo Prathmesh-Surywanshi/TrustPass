@@ -99,4 +99,35 @@ async function getIssuers(req, res) {
   }
 }
 
-module.exports = { registerIssuer, issueCredential, getIssuers };
+async function revokeCredential(req, res) {
+  try {
+    const { credentialId, issuerId } = req.body;
+    if (!credentialId) {
+      return res.status(400).json({ success: false, error: 'credentialId is required for revocation' });
+    }
+
+    const credential = await getGunData('credentials', credentialId);
+    if (!credential) {
+      return res.status(404).json({ success: false, error: `Credential '${credentialId}' not found.` });
+    }
+
+    if (issuerId && credential.issuerId !== issuerId) {
+      return res.status(403).json({ success: false, error: 'Unauthorized: issuerId does not match credential issuer.' });
+    }
+
+    gun.get('credentials').get(credentialId).get('status').put('revoked');
+
+    return res.json({
+      success: true,
+      message: `Credential ${credentialId} revoked successfully`,
+      credentialId,
+      status: 'revoked',
+    });
+  } catch (err) {
+    console.error('Error revoking credential:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
+module.exports = { registerIssuer, issueCredential, getIssuers, revokeCredential };
+

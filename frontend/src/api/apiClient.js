@@ -17,6 +17,11 @@ export const getIssuersApi = async () => {
   return res.data;
 };
 
+export const revokeCredentialApi = async (credentialId, issuerId) => {
+  const res = await axios.post(`${API_BASE}/issuer/revoke`, { credentialId, issuerId });
+  return res.data;
+};
+
 export const registerHolderApi = async (name, customId) => {
   const res = await axios.post(`${API_BASE}/holder/register`, { name, customId });
   return res.data;
