@@ -7,6 +7,7 @@ import IssuerDirectoryPage from './pages/IssuerDirectoryPage';
 import HolderDashboard from './pages/HolderDashboard';
 import VerifierDashboard from './pages/VerifierDashboard';
 import AuditLedgerPage from './pages/AuditLedgerPage';
+import DemoTestPage from './pages/DemoTestPage';
 import Toast from './components/Toast';
 
 export default function App() {
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="/holder" element={<HolderDashboard showToast={showToast} />} />
             <Route path="/verifier" element={<VerifierDashboard showToast={showToast} />} />
             <Route path="/audit" element={<AuditLedgerPage />} />
+            <Route path="/demo-test" element={<DemoTestPage showToast={showToast} />} />
           </Routes>
         </main>
         

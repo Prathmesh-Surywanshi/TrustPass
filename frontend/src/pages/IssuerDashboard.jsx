@@ -116,7 +116,10 @@ export default function IssuerDashboard({ showToast }) {
       setDataJson(JSON.stringify({ name: 'Priya Verma', PCM: 78, rollNo: '2026-CS-102', board: 'ICSE' }, null, 2));
     } else if (type === 'degree') {
       setSchemaType('degree');
-      setDataJson(JSON.stringify({ student: 'Alex Vance', degree: 'B.Tech CS', CGPA: 8.9, passYear: 2026 }, null, 2));
+      setDataJson(JSON.stringify({ degreeName: 'B.Tech Computer Science', year: 2026, CGPA: 8.9, university: 'SPPU' }, null, 2));
+    } else if (type === 'work_experience') {
+      setSchemaType('work_experience');
+      setDataJson(JSON.stringify({ name: 'Amit Desai', yearsExperience: 3, company: 'TCS', role: 'Software Engineer', joinYear: 2023 }, null, 2));
     }
   };
 
@@ -219,12 +222,18 @@ export default function IssuerDashboard({ showToast }) {
               <Award size={22} className="icon" />
               2. Issue Signed Verifiable Credential
             </h2>
-            <div style={{ display: 'flex', gap: 6 }}>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => loadSample('marksheet_pass')}>
                 <Sparkles size={12} /> Marksheet (89%)
               </button>
               <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => loadSample('marksheet_fail')}>
                 Marksheet (78%)
+              </button>
+              <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => loadSample('work_experience')}>
+                Work Exp (3 yrs)
+              </button>
+              <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => loadSample('degree')}>
+                Degree (CGPA 8.9)
               </button>
             </div>
           </div>

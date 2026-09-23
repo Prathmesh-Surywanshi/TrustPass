@@ -1,6 +1,6 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, UserCheck, SearchCheck, BookOpen, History, ShieldCheck, ArrowRight } from 'lucide-react';
+import { Building2, UserCheck, SearchCheck, BookOpen, History, ShieldCheck, ArrowRight, FlaskConical } from 'lucide-react';
 
 export default function LandingPage() {
   const navigate = useNavigate();
@@ -53,6 +53,15 @@ export default function LandingPage() {
       path: '/audit',
       color: 'var(--accent-amber)',
       badge: 'Audit Trail'
+    },
+    {
+      title: 'Demo Test Lab',
+      subtitle: 'Pre-Demo Checklist',
+      description: 'Run tamper detection (Part B), GDPR credential erasure, and edge case tests before your review. The single most important tool before demo day.',
+      icon: <FlaskConical size={28} />,
+      path: '/demo-test',
+      color: '#f97316',
+      badge: 'Test All Parts'
     },
   ];
 

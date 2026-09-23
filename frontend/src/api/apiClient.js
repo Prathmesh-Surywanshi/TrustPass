@@ -37,6 +37,18 @@ export const getHolderCredentialsApi = async (holderId) => {
   return res.data;
 };
 
+// GDPR Right-to-Erasure
+export const deleteCredentialApi = async (credentialId) => {
+  const res = await axios.delete(`${API_BASE}/holder/credential/${credentialId}`);
+  return res.data;
+};
+
+// DEMO ONLY — Part B Tamper Detection Test
+export const tamperCredentialDemoApi = async (credentialId, fieldToChange, newValue) => {
+  const res = await axios.post(`${API_BASE}/holder/tamper-demo`, { credentialId, fieldToChange, newValue });
+  return res.data;
+};
+
 export const verifyCredentialApi = async (payload) => {
   const res = await axios.post(`${API_BASE}/verifier/verify`, payload);
   return res.data;
@@ -46,3 +58,4 @@ export const getTransactionsApi = async (credentialId = 'all') => {
   const res = await axios.get(`${API_BASE}/verifier/transactions/${credentialId}`);
   return res.data;
 };
+
