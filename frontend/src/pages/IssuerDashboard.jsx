@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { registerIssuerApi, issueCredentialApi, getIssuersApi, revokeCredentialApi } from '../api/apiClient';
 import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert } from 'lucide-react';
 
-export default function IssuerDashboard() {
+export default function IssuerDashboard({ showToast }) {
   // Issuer Registration State
   const [issuerName, setIssuerName] = useState('ABC College');
   const [issuerCustomId, setIssuerCustomId] = useState('ISSUER-001');
@@ -22,7 +22,6 @@ export default function IssuerDashboard() {
 
   const [createdCred, setCreatedCred] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [msg, setMsg] = useState({ type: '', text: '' });
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
@@ -46,17 +45,16 @@ export default function IssuerDashboard() {
   const handleRegisterIssuer = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setMsg({ type: '', text: '' });
     try {
       const res = await registerIssuerApi(issuerName, issuerCustomId);
       if (res.success) {
         setRegisteredIssuer(res.issuer);
         setSelectedIssuerId(res.issuer.issuerId);
-        setMsg({ type: 'success', text: `Issuer '${res.issuer.name}' registered with DID: ${res.issuer.issuerDID}` });
+        showToast('Success', `Issuer '${res.issuer.name}' registered.`, 'success');
         fetchIssuers();
       }
     } catch (err) {
-      setMsg({ type: 'danger', text: err.response?.data?.error || err.message });
+      showToast('Registration Error', err.response?.data?.error || err.message, 'error');
     } finally {
       setLoading(false);
     }
@@ -65,7 +63,6 @@ export default function IssuerDashboard() {
   const handleIssueCredential = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setMsg({ type: '', text: '' });
     try {
       let parsedPayload;
       try {
@@ -83,10 +80,10 @@ export default function IssuerDashboard() {
 
       if (res.success) {
         setCreatedCred(res.credential);
-        setMsg({ type: 'success', text: `Credential ${res.credentialId} issued & signed successfully!` });
+        showToast('Credential Issued', `ID: ${res.credentialId} signed successfully!`, 'success');
       }
     } catch (err) {
-      setMsg({ type: 'danger', text: err.response?.data?.error || err.message });
+      showToast('Issue Error', err.response?.data?.error || err.message, 'error');
     } finally {
       setLoading(false);
     }
@@ -96,15 +93,14 @@ export default function IssuerDashboard() {
     e.preventDefault();
     if (!revokeCredId) return;
     setLoading(true);
-    setMsg({ type: '', text: '' });
     try {
       const res = await revokeCredentialApi(revokeCredId, selectedIssuerId);
       if (res.success) {
-        setMsg({ type: 'warning', text: `Credential ${revokeCredId} has been REVOKED.` });
+        showToast('Revoked', `Credential ${revokeCredId} has been REVOKED.`, 'warning');
         setRevokeCredId('');
       }
     } catch (err) {
-      setMsg({ type: 'danger', text: err.response?.data?.error || err.message });
+      showToast('Revoke Error', err.response?.data?.error || err.message, 'error');
     } finally {
       setLoading(false);
     }
@@ -138,12 +134,6 @@ export default function IssuerDashboard() {
           Register an Issuing Authority, generate Ed25519 cryptographic keys, and issue digitally signed Verifiable Credentials.
         </p>
       </div>
-
-      {msg.text && (
-        <div className={`badge badge-${msg.type}`} style={{ width: '100%', padding: '12px 18px', fontSize: '0.9rem', marginBottom: 24, borderRadius: 12 }}>
-          {msg.text}
-        </div>
-      )}
 
       <div className="grid-2">
         {/* Panel 1: Register Issuer */}

@@ -23,7 +23,7 @@ function getGunData(nodePath, key) {
         resolved = true;
         resolve(null);
       }
-    }, 1500);
+    }, 500); // reduced timeout
 
     gunInstance.get(nodePath).get(key).once((data) => {
       if (!resolved) {
@@ -35,27 +35,35 @@ function getGunData(nodePath, key) {
   });
 }
 
-// Helper to fetch collection items
+// Helper to fetch collection items with debounce for instant cold start
 function getGunCollection(nodePath) {
   return new Promise((resolve) => {
     const items = {};
     let resolved = false;
+    let debounceTimer;
 
-    const timer = setTimeout(() => {
+    const finalize = () => {
       if (!resolved) {
         resolved = true;
         resolve(Object.values(items));
       }
-    }, 1500);
+    };
+
+    const maxTimer = setTimeout(finalize, 1500); // hard max
 
     gunInstance.get(nodePath).map().once((data, key) => {
+      if (resolved) return;
       if (data && key && key !== '_') {
-        // Strip gun meta property `_`
         const cleanData = { ...data };
         delete cleanData._;
         items[key] = cleanData;
+        
+        clearTimeout(debounceTimer);
+        debounceTimer = setTimeout(finalize, 50); // debounce 50ms after last item
       }
     });
+
+    debounceTimer = setTimeout(finalize, 100); // initial wait for first item
   });
 }
 

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { verifyCredentialApi, getTransactionsApi } from '../api/apiClient';
 import { SearchCheck, CheckCircle2, XCircle, ShieldAlert, History, Filter, Sparkles } from 'lucide-react';
 
-export default function VerifierDashboard() {
+export default function VerifierDashboard({ showToast }) {
   const [credentialId, setCredentialId] = useState('');
   const [verifierName, setVerifierName] = useState('XYZ Tech Corp');
   const [ruleField, setRuleField] = useState('PCM');

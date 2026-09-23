@@ -1,50 +1,37 @@
 import React from 'react';
-import { NavLink } from 'react-router-dom';
-import { ShieldCheck, Building2, UserCheck, SearchCheck, History } from 'lucide-react';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { ShieldCheck, LogOut } from 'lucide-react';
 
 export default function Navbar() {
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const isLandingPage = location.pathname === '/';
+
   return (
     <header className="header-nav">
-      <div className="brand">
+      <div className="brand" style={{ cursor: 'pointer' }} onClick={() => navigate('/')}>
         <div className="brand-icon">
           <ShieldCheck size={26} color="#ffffff" />
         </div>
         <div>
           <div className="brand-title">TrustPass</div>
-          <div className="brand-subtitle">Decentralized DID-VC Engine (Non-Blockchain)</div>
+          <div className="brand-subtitle">Decentralized DID-VC Engine</div>
         </div>
       </div>
 
-      <nav className="nav-tabs">
-        <NavLink
-          to="/issuer"
-          className={({ isActive }) => (isActive ? 'nav-tab active' : 'nav-tab')}
-        >
-          <Building2 size={18} />
-          Issuer Portal
-        </NavLink>
-        <NavLink
-          to="/holder"
-          className={({ isActive }) => (isActive ? 'nav-tab active' : 'nav-tab')}
-        >
-          <UserCheck size={18} />
-          Holder Wallet
-        </NavLink>
-        <NavLink
-          to="/verifier"
-          className={({ isActive }) => (isActive ? 'nav-tab active' : 'nav-tab')}
-        >
-          <SearchCheck size={18} />
-          Verifier Engine
-        </NavLink>
-        <NavLink
-          to="/audit"
-          className={({ isActive }) => (isActive ? 'nav-tab active' : 'nav-tab')}
-        >
-          <History size={18} />
-          Audit Ledger
-        </NavLink>
-      </nav>
+      {!isLandingPage && (
+        <nav className="nav-tabs">
+          <button
+            onClick={() => navigate('/')}
+            className="nav-tab"
+            style={{ color: 'var(--accent-rose)' }}
+          >
+            <LogOut size={18} />
+            Exit Portal
+          </button>
+        </nav>
+      )}
     </header>
   );
 }

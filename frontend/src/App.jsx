@@ -1,25 +1,44 @@
-import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
+import LandingPage from './pages/LandingPage';
 import IssuerDashboard from './pages/IssuerDashboard';
 import HolderDashboard from './pages/HolderDashboard';
 import VerifierDashboard from './pages/VerifierDashboard';
 import AuditLedgerPage from './pages/AuditLedgerPage';
+import Toast from './components/Toast';
 
 export default function App() {
+  const [toasts, setToasts] = useState([]);
+
+  const showToast = (title, message, type = 'info') => {
+    const id = Date.now().toString();
+    setToasts(prev => [...prev, { id, title, message, type }]);
+  };
+
+  const removeToast = (id) => {
+    setToasts(prev => prev.filter(t => t.id !== id));
+  };
+
   return (
     <BrowserRouter>
       <div className="app-container">
         <Navbar />
-        <main>
+        <main className="animate-fade-in">
           <Routes>
-            <Route path="/" element={<Navigate to="/issuer" replace />} />
-            <Route path="/issuer" element={<IssuerDashboard />} />
-            <Route path="/holder" element={<HolderDashboard />} />
-            <Route path="/verifier" element={<VerifierDashboard />} />
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/issuer" element={<IssuerDashboard showToast={showToast} />} />
+            <Route path="/holder" element={<HolderDashboard showToast={showToast} />} />
+            <Route path="/verifier" element={<VerifierDashboard showToast={showToast} />} />
             <Route path="/audit" element={<AuditLedgerPage />} />
           </Routes>
         </main>
+        
+        <div className="toast-container">
+          {toasts.map(t => (
+            <Toast key={t.id} toast={t} onClose={removeToast} />
+          ))}
+        </div>
       </div>
     </BrowserRouter>
   );

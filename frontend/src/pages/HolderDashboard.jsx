@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { registerHolderApi, getHolderCredentialsApi, getHoldersApi } from '../api/apiClient';
 import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 
-export default function HolderDashboard() {
+export default function HolderDashboard({ showToast }) {
   const [holderName, setHolderName] = useState('Rahul Sharma');
   const [holderCustomId, setHolderCustomId] = useState('HOLDER-001');
   const [searchHolderId, setSearchHolderId] = useState('HOLDER-001');

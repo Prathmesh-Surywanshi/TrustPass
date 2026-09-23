@@ -45,6 +45,23 @@ async function issueCredential(req, res) {
       });
     }
 
+    const parsedData = typeof data === 'string' ? JSON.parse(data) : data;
+    const resolvedSchema = schemaType || 'marksheet';
+
+    // Strict Schema Validation
+    if (resolvedSchema === 'marksheet') {
+      if (!parsedData.name || typeof parsedData.name !== 'string') {
+        return res.status(400).json({ success: false, error: 'Schema validation failed: marksheet requires a string "name" field.' });
+      }
+      if (parsedData.PCM === undefined || typeof Number(parsedData.PCM) !== 'number' || isNaN(Number(parsedData.PCM))) {
+        return res.status(400).json({ success: false, error: 'Schema validation failed: marksheet requires a numeric "PCM" field.' });
+      }
+    } else if (resolvedSchema === 'degree') {
+      if (!parsedData.degreeName || !parsedData.year) {
+        return res.status(400).json({ success: false, error: 'Schema validation failed: degree requires "degreeName" and "year" fields.' });
+      }
+    }
+
     // Resolve private key
     const privKey = issuerPrivateKey || getPrivateKey(issuerId);
     if (!privKey) {
@@ -56,8 +73,6 @@ async function issueCredential(req, res) {
 
     const credentialId = 'CRED-' + uuidv4().slice(0, 8).toUpperCase();
 
-    // Data object parsing if string
-    const parsedData = typeof data === 'string' ? JSON.parse(data) : data;
     const dataHash = hashData(parsedData);
     const signature = signHash(dataHash, privKey);
 
