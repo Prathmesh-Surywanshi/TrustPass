@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar';
 import LandingPage from './pages/LandingPage';
 import IssuerDashboard from './pages/IssuerDashboard';
+import IssuerDirectoryPage from './pages/IssuerDirectoryPage';
 import HolderDashboard from './pages/HolderDashboard';
 import VerifierDashboard from './pages/VerifierDashboard';
 import AuditLedgerPage from './pages/AuditLedgerPage';
@@ -28,6 +29,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/issuer" element={<IssuerDashboard showToast={showToast} />} />
+            <Route path="/directory" element={<IssuerDirectoryPage />} />
             <Route path="/holder" element={<HolderDashboard showToast={showToast} />} />
             <Route path="/verifier" element={<VerifierDashboard showToast={showToast} />} />
             <Route path="/audit" element={<AuditLedgerPage />} />
