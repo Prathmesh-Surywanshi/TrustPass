@@ -146,12 +146,12 @@ export default function IssuerDashboard({ showToast }) {
               <Building2 size={22} className="icon" />
               1. Register Issuer Authority
             </h2>
-            <span className="badge badge-info">Ed25519 & did:key</span>
+            <span className="badge badge-info" style={{ fontWeight: 700 }}>ED25519 & DID:KEY</span>
           </div>
 
           <form onSubmit={handleRegisterIssuer}>
             <div className="form-group">
-              <label className="form-label">Issuer Name / Entity</label>
+              <label className="form-label">ISSUER NAME / ENTITY</label>
               <input
                 type="text"
                 className="form-input"
@@ -163,7 +163,7 @@ export default function IssuerDashboard({ showToast }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Custom Issuer ID (Optional)</label>
+              <label className="form-label">CUSTOM ISSUER ID (OPTIONAL)</label>
               <input
                 type="text"
                 className="form-input"
@@ -181,7 +181,7 @@ export default function IssuerDashboard({ showToast }) {
 
           {registeredIssuer && (
             <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-cyan)', marginBottom: 8 }}>
+              <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-purple)', marginBottom: 8 }}>
                 ACTIVE ISSUER IDENTITY:
               </div>
               <div style={{ marginBottom: 8 }}>
@@ -195,20 +195,20 @@ export default function IssuerDashboard({ showToast }) {
             </div>
           )}
 
-          <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-            <div style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--accent-rose)', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <div style={{ marginTop: 24, padding: 16, background: '#fff5f5', border: '1px solid #fecaca', borderRadius: 12 }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-rose)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
               <ShieldAlert size={16} /> Revoke Credential
             </div>
             <form onSubmit={handleRevokeCredential} style={{ display: 'flex', gap: 8 }}>
               <input
                 type="text"
                 className="form-input"
-                style={{ fontSize: '0.85rem' }}
+                style={{ fontSize: '0.85rem', background: '#ffffff' }}
                 placeholder="Target CRED-ID to Revoke"
                 value={revokeCredId}
                 onChange={(e) => setRevokeCredId(e.target.value)}
               />
-              <button type="submit" className="btn btn-secondary" style={{ borderColor: 'var(--accent-rose)', color: 'var(--accent-rose)', fontSize: '0.8rem' }} disabled={loading}>
+              <button type="submit" className="btn" style={{ background: '#ffffff', borderColor: '#fca5a5', color: '#dc2626', border: '1px solid #fca5a5', fontSize: '0.8rem', padding: '8px 16px', borderRadius: 8, fontWeight: 600 }} disabled={loading}>
                 Revoke
               </button>
             </form>
@@ -240,14 +240,14 @@ export default function IssuerDashboard({ showToast }) {
 
           <form onSubmit={handleIssueCredential}>
             <div className="form-group">
-              <label className="form-label">Issuer ID</label>
+              <label className="form-label">ISSUER ID</label>
               <select
                 className="form-select"
                 value={selectedIssuerId}
                 onChange={(e) => setSelectedIssuerId(e.target.value)}
               >
                 {issuersList.length === 0 ? (
-                  <option value="ISSUER-001">ISSUER-001 (Default)</option>
+                  <option value="ISSUER-001">ISSUER-001 - ABC College</option>
                 ) : (
                   issuersList.map((iss) => (
                     <option key={iss.issuerId} value={iss.issuerId}>
@@ -259,7 +259,7 @@ export default function IssuerDashboard({ showToast }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Holder ID (Target Student / Person)</label>
+              <label className="form-label">HOLDER ID (TARGET STUDENT / PERSON)</label>
               <input
                 type="text"
                 className="form-input"
@@ -271,7 +271,7 @@ export default function IssuerDashboard({ showToast }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Schema Type</label>
+              <label className="form-label">SCHEMA TYPE</label>
               <select className="form-select" value={schemaType} onChange={(e) => setSchemaType(e.target.value)}>
                 <option value="marksheet">Student Marksheet</option>
                 <option value="degree">Degree Certificate</option>
@@ -281,7 +281,7 @@ export default function IssuerDashboard({ showToast }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">Credential Payload (JSON Data)</label>
+              <label className="form-label">CREDENTIAL PAYLOAD (JSON DATA)</label>
               <textarea
                 rows={5}
                 className="form-textarea"
@@ -293,7 +293,7 @@ export default function IssuerDashboard({ showToast }) {
 
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
               <Award size={18} />
-              {loading ? 'Signing VC...' : 'Issue & Sign Credential'}
+              {loading ? 'Signing VC...' : 'Issue Signed Verifiable Credential'}
             </button>
           </form>
         </div>
