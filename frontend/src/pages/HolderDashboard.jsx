@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { registerHolderApi, getHolderCredentialsApi, getHoldersApi } from '../api/apiClient';
-import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp } from 'lucide-react';
+import { registerHolderApi, getHolderCredentialsApi, getHoldersApi, deleteCredentialApi } from '../api/apiClient';
+import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 
 export default function HolderDashboard({ showToast }) {
   const [holderName, setHolderName] = useState('Rahul Sharma');
@@ -14,6 +14,7 @@ export default function HolderDashboard({ showToast }) {
   const [msg, setMsg] = useState({ type: '', text: '' });
   const [copiedId, setCopiedId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   useEffect(() => {
     fetchHolders();
@@ -74,6 +75,20 @@ export default function HolderDashboard({ showToast }) {
 
   const toggleExpand = (id) => {
     setExpandedId(expandedId === id ? null : id);
+  };
+
+  const handleDeleteCredential = async (credentialId) => {
+    if (!window.confirm(`Permanently delete credential ${credentialId}? This cannot be undone.`)) return;
+    setDeletingId(credentialId);
+    try {
+      await deleteCredentialApi(credentialId);
+      setCredentials((current) => current.filter((credential) => credential.credentialId !== credentialId));
+      if (showToast) showToast('Credential deleted', `${credentialId} was removed from the wallet.`, 'success');
+    } catch (err) {
+      if (showToast) showToast('Delete failed', err.response?.data?.error || err.message, 'error');
+    } finally {
+      setDeletingId(null);
+    }
   };
 
   return (
@@ -248,6 +263,9 @@ export default function HolderDashboard({ showToast }) {
                   </button>
                   <button className="btn btn-secondary" style={{ padding: '8px 12px', fontSize: '0.85rem' }} onClick={() => toggleExpand(cred.credentialId)}>
                     {expandedId === cred.credentialId ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  </button>
+                  <button className="btn btn-secondary" style={{ padding: '8px 12px', fontSize: '0.85rem', color: 'var(--accent-rose)' }} onClick={() => handleDeleteCredential(cred.credentialId)} disabled={deletingId === cred.credentialId} aria-label={`Delete ${cred.credentialId}`} title="Permanently delete credential">
+                    <Trash2 size={15} />
                   </button>
                 </div>
 

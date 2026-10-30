@@ -1,20 +1,29 @@
-const { gun, getGunData, getGunCollection } = require('../db/gunSetup');
+const { getGunData, getGunCollection, putGunData } = require('../db/gunSetup');
 const { hashData } = require('../crypto/hash');
 const { verifySignature } = require('../crypto/sign');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
+const { isValidId } = require('../utils/validation');
 
 async function verifyCredential(req, res) {
   try {
     const { credentialId, verifierName, ruleField, ruleOperator, ruleValue } = req.body;
+    const operators = new Set(['>=', '==', '<=', '>', '<', '!=']);
 
-    if (!credentialId) {
-      return res.status(400).json({ success: false, error: 'credentialId is required' });
+    if (!isValidId(credentialId)) {
+      return res.status(400).json({ success: false, error: 'A valid credentialId is required.' });
+    }
+
+    if (ruleField && (typeof ruleField !== 'string' || ruleField.length > 100 || !operators.has(ruleOperator) || ruleValue === undefined)) {
+      return res.status(400).json({ success: false, error: 'A rule requires a supported operator and a value.' });
+    }
+    if (verifierName !== undefined && (typeof verifierName !== 'string' || verifierName.trim().length > 120)) {
+      return res.status(400).json({ success: false, error: 'Verifier name must be at most 120 characters.' });
     }
 
     // 1. Fetch Credential
     const credential = await getGunData('credentials', credentialId);
     if (!credential) {
-      return res.status(444).json({
+      return res.status(404).json({
         success: false,
         error: `Credential '${credentialId}' not found in GunDB decentralized node.`,
       });
@@ -41,7 +50,8 @@ async function verifyCredential(req, res) {
 
     // 4. Check Data Hash & Signature & Revocation Status
     const isRevoked = credential.status === 'revoked';
-    const recomputedHash = hashData(parsedData);
+    const hashVersion = credential.hashVersion || 1;
+    const recomputedHash = hashData(parsedData, hashVersion);
     const tampered = recomputedHash !== credential.dataHash;
     const sigValid = !tampered && verifySignature(credential.dataHash, credential.signature, issuer.publicKey);
 
@@ -55,17 +65,20 @@ async function verifyCredential(req, res) {
     } else if (sigValid) {
       if (ruleField && parsedData && Object.prototype.hasOwnProperty.call(parsedData, ruleField)) {
         actualValue = parsedData[ruleField];
-        const numActual = Number(actualValue);
-        const numRule = Number(ruleValue);
-        const targetRule = isNaN(numRule) ? ruleValue : numRule;
-        const targetActual = isNaN(numActual) ? actualValue : numActual;
+        const numActual = actualValue === '' || actualValue === null ? NaN : Number(actualValue);
+        const numRule = ruleValue === '' || ruleValue === null ? NaN : Number(ruleValue);
+        const bothNumeric = Number.isFinite(numActual) && Number.isFinite(numRule);
+        const targetRule = bothNumeric ? numRule : String(ruleValue);
+        const targetActual = bothNumeric ? numActual : String(actualValue);
 
-        switch (ruleOperator) {
+        if (!bothNumeric && ['>=', '<=', '>', '<'].includes(ruleOperator)) {
+          ruleEvaluated = false;
+        } else switch (ruleOperator) {
           case '>=':
             ruleEvaluated = targetActual >= targetRule;
             break;
           case '==':
-            ruleEvaluated = targetActual == targetRule; // lenient comparison
+            ruleEvaluated = targetActual === targetRule;
             break;
           case '<=':
             ruleEvaluated = targetActual <= targetRule;
@@ -77,10 +90,7 @@ async function verifyCredential(req, res) {
             ruleEvaluated = targetActual < targetRule;
             break;
           case '!=':
-            ruleEvaluated = targetActual != targetRule;
-            break;
-          default:
-            ruleEvaluated = true; // if no operator specified
+            ruleEvaluated = targetActual !== targetRule;
             break;
         }
 
@@ -95,7 +105,7 @@ async function verifyCredential(req, res) {
     }
 
     // 6. Record Transparent Transaction Log
-    const transactionId = 'TXN-' + uuidv4().slice(0, 8).toUpperCase();
+    const transactionId = `TXN-${randomUUID().toUpperCase()}`;
     const transaction = {
       transactionId,
       credentialId,
@@ -109,7 +119,7 @@ async function verifyCredential(req, res) {
       checkedAt: new Date().toISOString(),
     };
 
-    gun.get('transactions').get(transactionId).put(transaction);
+    await putGunData('transactions', transactionId, transaction);
 
     return res.json({
       success: true,
@@ -122,6 +132,7 @@ async function verifyCredential(req, res) {
         schemaType: credential.schemaType,
         originalDataHash: credential.dataHash,
         recomputedHash,
+        hashVersion,
         tampered,
         signatureValid: sigValid,
         data: parsedData,
@@ -136,6 +147,9 @@ async function verifyCredential(req, res) {
 async function getTransactions(req, res) {
   try {
     const { credentialId } = req.params;
+    if (credentialId !== 'all' && !isValidId(credentialId)) {
+      return res.status(400).json({ success: false, error: 'credentialId must be a valid ID or "all".' });
+    }
     const allTransactions = await getGunCollection('transactions');
 
     const filtered = (credentialId && credentialId !== 'all')
