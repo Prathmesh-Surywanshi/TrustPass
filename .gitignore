@@ -3,5 +3,7 @@ backend/node_modules/
 frontend/node_modules/
 backend/.env
 backend/keystore.json
+backend/keystore.json.tmp
+backend/.keystore-master-key
 backend/radata/
 
