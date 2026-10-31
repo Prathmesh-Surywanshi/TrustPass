@@ -16,6 +16,8 @@ export default function DemoTestPage({ showToast }) {
 
   // GDPR Delete State
   const [deleteCredId, setDeleteCredId] = useState('');
+  const [deleteHolderId, setDeleteHolderId] = useState('');
+  const [deleteHolderToken, setDeleteHolderToken] = useState('');
   const [deleteResult, setDeleteResult] = useState(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -67,7 +69,7 @@ export default function DemoTestPage({ showToast }) {
     setDeleteLoading(true);
     setDeleteResult(null);
     try {
-      const res = await deleteCredentialApi(deleteCredId);
+      const res = await deleteCredentialApi(deleteCredId, deleteHolderId, deleteHolderToken);
       setDeleteResult(res);
       showToast?.('Credential Deleted', `GDPR erasure: ${deleteCredId} removed from GunDB.`, 'info');
     } catch (err) {
@@ -204,6 +206,11 @@ export default function DemoTestPage({ showToast }) {
         <div className="grid-2">
           <div>
             <div className="form-group">
+              <label className="form-label">Holder ID and access token</label>
+              <input className="form-input" value={deleteHolderId} onChange={(e) => setDeleteHolderId(e.target.value)} placeholder="HOLDER-ID" />
+              <input className="form-input" style={{ marginTop: 8 }} type="password" autoComplete="off" value={deleteHolderToken} onChange={(e) => setDeleteHolderToken(e.target.value)} placeholder="Holder access token" />
+            </div>
+            <div className="form-group">
               <label className="form-label">Credential ID to Permanently Delete</label>
               <input
                 type="text"
@@ -213,7 +220,7 @@ export default function DemoTestPage({ showToast }) {
                 placeholder="e.g. CRED-A1B2C3D4"
               />
             </div>
-            <button className="btn btn-secondary" style={{ width: '100%', borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }} onClick={handleDelete} disabled={deleteLoading || !deleteCredId}>
+            <button className="btn btn-secondary" style={{ width: '100%', borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }} onClick={handleDelete} disabled={deleteLoading || !deleteCredId || !deleteHolderId || !deleteHolderToken}>
               <Trash2 size={16} />
               {deleteLoading ? 'Deleting...' : 'Delete Credential (GDPR Erasure)'}
             </button>
@@ -261,8 +268,8 @@ export default function DemoTestPage({ showToast }) {
                 ['D1', 'Fake Credential ID', 'Enter CRED-FAKE9999 in Verifier Engine', '404 error: "Credential not found" — not a crash'],
                 ['D2', 'Rule on missing field', 'Use a marksheet credential, rule: yearsExperience >= 2', '"field_not_found" — no crash'],
                 ['D3', 'Empty data payload', 'Issue credential with {} as JSON', 'Schema validation rejects with clear message'],
-                ['D4', 'Duplicate issuer ID', 'Register "ABC College" twice with same custom ID', 'GunDB overwrites — intentional upsert behavior'],
-                ['D5', 'Fake holder ID', 'Look up HOLDER-FAKE in Holder Wallet', 'Empty wallet shown, no crash'],
+                ['D4', 'Duplicate issuer ID', 'Register "ABC College" twice with same custom ID', '409 conflict; the existing identity key is preserved'],
+                ['D5', 'Wallet without token', 'Open a holder wallet without its access token', '401 response; credential claims stay private'],
                 ['D6', 'Wrong operator', 'Enter => as rule operator in Verifier Engine', '"not_eligible" / "field_not_found" — no crash'],
                 ['F1', 'Work Experience schema', 'Issue with: { name, yearsExperience: 3, company: "TCS" }', 'Issues successfully — generic engine proof'],
                 ['F2', 'Rule on Work Experience', 'Verify with yearsExperience >= 2', 'Result: eligible — proves generic rule engine'],

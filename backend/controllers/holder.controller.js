@@ -1,6 +1,6 @@
 const { getGunData, getGunCollection, putGunData, putGunField } = require('../db/gunSetup');
 const { generateKeyPair } = require('../crypto/keys');
-const { savePrivateKey, getPrivateKey } = require('../db/keystore');
+const { savePrivateKey, getPrivateKey, createAccessToken } = require('../db/keystore');
 const { randomUUID } = require('crypto');
 const { isValidId } = require('../utils/validation');
 
@@ -24,6 +24,7 @@ async function registerHolder(req, res) {
     const { did, publicKey, privateKey } = generateKeyPair();
 
     savePrivateKey(holderId, privateKey);
+    const accessToken = createAccessToken('holder', holderId);
 
     const holderObj = {
       holderId,
@@ -39,6 +40,7 @@ async function registerHolder(req, res) {
       success: true,
       message: 'Holder registered successfully',
       holder: holderObj,
+      accessToken,
     });
   } catch (err) {
     console.error('Error registering holder:', err);
@@ -95,6 +97,7 @@ async function getHolders(req, res) {
 async function deleteCredential(req, res) {
   try {
     const { credentialId } = req.params;
+    const { holderId } = req.body || {};
     if (!isValidId(credentialId)) {
       return res.status(400).json({ success: false, error: 'credentialId must be a valid ID.' });
     }
@@ -102,6 +105,9 @@ async function deleteCredential(req, res) {
     const credential = await getGunData('credentials', credentialId);
     if (!credential) {
       return res.status(404).json({ success: false, error: `Credential '${credentialId}' not found.` });
+    }
+    if (credential.holderId !== holderId) {
+      return res.status(403).json({ success: false, error: 'This credential does not belong to the authenticated holder.' });
     }
 
     // GunDB deletion: set node to null
@@ -159,6 +165,12 @@ async function tamperCredentialForDemo(req, res) {
   }
 }
 
-module.exports = { registerHolder, getHolderCredentials, getHolders, deleteCredential, tamperCredentialForDemo };
+async function rotateHolderToken(req, res) {
+  const { holderId } = req.body;
+  const accessToken = createAccessToken('holder', holderId);
+  return res.json({ success: true, accessToken, message: 'Save this token now; the previous token is no longer valid.' });
+}
+
+module.exports = { registerHolder, getHolderCredentials, getHolders, deleteCredential, tamperCredentialForDemo, rotateHolderToken };
 
 

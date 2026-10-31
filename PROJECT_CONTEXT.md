@@ -26,7 +26,7 @@ TrustPass eliminates manual, slow (2-3 week) document verification and high-cost
 | **Decentralized Database** | GunDB (Port 8765, P2P Graph DB) | `backend/db/gunSetup.js` — Peer storage in `backend/radata` |
 | **Cryptography** | Node `crypto` Module (Ed25519 & SHA-256) | `backend/crypto/` — Key generation, hashing, sign & verify |
 | **Identity Standard** | `did:key` (Ed25519 multicodec + base58btc) | `backend/crypto/keys.js` — Self-sovereign DID generation |
-| **Keystore** | Local JSON Store (`keystore.json`, git-ignored) | `backend/db/keystore.js` — Private key isolation |
+| **Keystore** | AES-256-GCM encrypted local JSON Store (`keystore.json`, git-ignored) | `backend/db/keystore.js` — Signing keys and access-token hashes |
 
 ---
 
@@ -102,13 +102,14 @@ TrustPass/
 ### Real Implementations (100% Functional):
 - **Crypto Subsystem:** Native Node.js `crypto.generateKeyPairSync('ed25519')`, canonical SHA-256 hashing, `crypto.sign`, and `crypto.verify`.
 - **Decentralized Storage:** Real GunDB instance running on port 8765 persisting graph nodes into `backend/radata/`.
-- **Keystore Isolation:** Disk-backed `keystore.json` storing issuer and holder private keys locally without network leakage.
+- **Keystore Isolation:** AES-256-GCM encrypted `keystore.json`; production keys are derived from `KEYSTORE_MASTER_KEY`, and development creates an ignored local master-key file.
+- **Identity Access:** One-time bearer tokens protect issuer issuance/revocation and holder wallet/deletion operations. Token hashes stay in the encrypted keystore.
 - **Backend REST API:** Fully functional endpoints for `/api/issuer/*`, `/api/holder/*`, and `/api/verifier/*`.
 - **Frontend Dashboard:** Fully wired React frontend consuming backend APIs with live status badges.
 
 ### Mocked / Simplified Aspects:
 - **Credential Hash Versioning:** New credentials use recursive canonical JSON hashing (`hashVersion: 2`). Unversioned historical credentials retain the original top-level serialization for compatibility.
-- **Network Peers:** GunDB is configured as a single local peer node; additional network peers can be attached via GunDB configuration.
+- **Network Peers:** GunDB accepts comma-separated peer URLs from `GUN_PEERS`; production startup requires HTTPS peer URLs.
 
 ---
 
@@ -116,8 +117,8 @@ TrustPass/
 
 | Gap / Area | Current State | Target State / Proposed Fix |
 |---|---|---|
-| **Authentication and authorization** | Public demo endpoints; issuer ID is not an authenticated identity. | Add real user accounts, issuer/holder authorization, and protect destructive operations. |
-| **Key management** | Private keys are stored unencrypted in a local JSON keystore. | Use encrypted, access-controlled key storage and define key rotation and recovery. |
-| **GunDB deployment** | Single local peer with time-bounded reads. | Design, configure, and monitor a multi-peer deployment with replication and backup policy. |
+| **Identity governance** | Bearer tokens protect issuer and holder operations, but registration is open and identity claims are not reviewed. | Add account lifecycle and issuer/holder verification appropriate to the deployment. |
+| **Key management** | Encrypted local keystore, per-identity bearer token rotation, and production master key via environment. | Use managed secret storage and validate backup, recovery, and master-key rotation procedures. |
+| **GunDB operations** | Configurable outgoing peer URLs; read operations still use bounded timeouts. | Deploy and monitor peer health, replication, backups, and recovery. |
 | **Schema validation** | Built-in checks for marksheet and degree; other types accept generic objects. | Adopt published JSON Schemas and version them with credential types. |
-| **Operational verification** | Backend syntax checks and frontend production build are available. | Add automated API and browser integration coverage in CI. |
+| **Operational verification** | Backend syntax check and frontend production build are available. | Add automated API and browser integration coverage in CI. |

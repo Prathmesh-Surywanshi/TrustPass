@@ -2,7 +2,7 @@ const { getGunData, getGunCollection, putGunData, putGunField } = require('../db
 const { generateKeyPair } = require('../crypto/keys');
 const { hashData } = require('../crypto/hash');
 const { signHash } = require('../crypto/sign');
-const { savePrivateKey, getPrivateKey } = require('../db/keystore');
+const { savePrivateKey, getPrivateKey, createAccessToken } = require('../db/keystore');
 const { randomUUID } = require('crypto');
 const { isValidId } = require('../utils/validation');
 
@@ -26,6 +26,7 @@ async function registerIssuer(req, res) {
     const { did, publicKey, privateKey } = generateKeyPair();
 
     savePrivateKey(issuerId, privateKey);
+    const accessToken = createAccessToken('issuer', issuerId);
 
     const issuerObj = {
       issuerId,
@@ -41,6 +42,7 @@ async function registerIssuer(req, res) {
       success: true,
       message: 'Issuer registered successfully',
       issuer: issuerObj,
+      accessToken,
     });
   } catch (err) {
     console.error('Error registering issuer:', err);
@@ -65,6 +67,9 @@ async function issueCredential(req, res) {
     const issuer = await getGunData('issuers', issuerId);
     if (!issuer) {
       return res.status(404).json({ success: false, error: `Issuer '${issuerId}' is not registered.` });
+    }
+    if (!await getGunData('holders', holderId)) {
+      return res.status(404).json({ success: false, error: `Holder '${holderId}' is not registered.` });
     }
 
     const parsedData = typeof data === 'string' ? JSON.parse(data) : data;
@@ -185,5 +190,11 @@ async function revokeCredential(req, res) {
   }
 }
 
-module.exports = { registerIssuer, issueCredential, getIssuers, revokeCredential };
+async function rotateIssuerToken(req, res) {
+  const { issuerId } = req.body;
+  const accessToken = createAccessToken('issuer', issuerId);
+  return res.json({ success: true, accessToken, message: 'Save this token now; the previous token is no longer valid.' });
+}
+
+module.exports = { registerIssuer, issueCredential, getIssuers, revokeCredential, rotateIssuerToken };
 
