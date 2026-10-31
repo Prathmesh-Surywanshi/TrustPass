@@ -67,4 +67,26 @@ function getGunCollection(nodePath) {
   });
 }
 
-module.exports = { gun: gunInstance, getGunData, getGunCollection };
+function putGunData(collection, key, value) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out writing ${collection}/${key} to GunDB.`)), 5000);
+    gunInstance.get(collection).get(key).put(value, (ack) => {
+      clearTimeout(timer);
+      if (ack && ack.err) reject(new Error(ack.err));
+      else resolve();
+    });
+  });
+}
+
+function putGunField(collection, key, field, value) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`Timed out writing ${collection}/${key}/${field} to GunDB.`)), 5000);
+    gunInstance.get(collection).get(key).get(field).put(value, (ack) => {
+      clearTimeout(timer);
+      if (ack && ack.err) reject(new Error(ack.err));
+      else resolve();
+    });
+  });
+}
+
+module.exports = { gun: gunInstance, getGunData, getGunCollection, putGunData, putGunField };

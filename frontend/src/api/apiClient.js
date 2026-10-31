@@ -33,7 +33,7 @@ export const getHoldersApi = async () => {
 };
 
 export const getHolderCredentialsApi = async (holderId) => {
-  const res = await axios.get(`${API_BASE}/holder/${holderId}/credentials`);
+  const res = await axios.get(`${API_BASE}/holder/${encodeURIComponent(holderId)}/credentials`);
   return res.data;
 };
 

@@ -8,7 +8,7 @@ const verifierRoutes = require('./routes/verifier.routes');
 
 const app = express();
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '1mb' }));
 
 app.use('/api/issuer', issuerRoutes);
 app.use('/api/holder', holderRoutes);
@@ -19,6 +19,7 @@ app.get('/api/health', (req, res) => {
 });
 
 app.get('/api/db-dump', async (req, res) => {
+  if (process.env.NODE_ENV === 'production') return res.sendStatus(404);
   const { getGunCollection } = require('./db/gunSetup');
   try {
     const issuers = await getGunCollection('issuers');
@@ -52,6 +53,18 @@ app.get('/api/db-dump', async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
+});
+
+app.use((err, req, res, next) => {
+  if (res.headersSent) return next(err);
+  const status = Number.isInteger(err.status) && err.status >= 400 ? err.status : 500;
+  if (status >= 500) console.error('Unhandled API error:', err);
+  const message = status === 400
+    ? 'Invalid JSON request body.'
+    : status === 413
+      ? 'Request body is too large.'
+      : 'Request failed.';
+  return res.status(status).json({ success: false, error: message });
 });
 
 const PORT = process.env.PORT || 5000;
