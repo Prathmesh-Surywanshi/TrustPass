@@ -1,39 +1,25 @@
-const { getGunData, getGunCollection, putGunData, putGunField } = require('../db/gunSetup');
+const { gun, getGunData, getGunCollection } = require('../db/gunSetup');
 const { generateKeyPair } = require('../crypto/keys');
-const { savePrivateKey, getPrivateKey } = require('../db/keystore');
-const { randomUUID } = require('crypto');
-const { isValidId } = require('../utils/validation');
+const { savePrivateKey } = require('../db/keystore');
+const { v4: uuidv4 } = require('uuid');
 
 async function registerHolder(req, res) {
   try {
-    const { name } = req.body;
-    const customId = typeof req.body.customId === 'string' ? req.body.customId.trim() : '';
-    const holderId = customId || `HOLDER-${randomUUID().toUpperCase()}`;
-    if (!isValidId(holderId)) {
-      return res.status(400).json({ success: false, error: 'Holder ID may contain letters, numbers, dot, underscore, colon, or hyphen (up to 64 characters).' });
-    }
-    if (name !== undefined && (typeof name !== 'string' || !name.trim() || name.trim().length > 120)) {
-      return res.status(400).json({ success: false, error: 'Holder name must be between 1 and 120 characters.' });
-    }
-    if (await getGunData('holders', holderId)) {
-      return res.status(409).json({ success: false, error: `Holder '${holderId}' already exists.` });
-    }
-    if (getPrivateKey(holderId)) {
-      return res.status(409).json({ success: false, error: `Holder '${holderId}' already has a local identity key.` });
-    }
+    const { name, customId } = req.body;
+    const holderId = customId || 'HOLDER-' + uuidv4().slice(0, 6).toUpperCase();
     const { did, publicKey, privateKey } = generateKeyPair();
 
     savePrivateKey(holderId, privateKey);
 
     const holderObj = {
       holderId,
-      name: name?.trim() || 'Student User',
+      name: name || 'Student User',
       holderDID: did,
       publicKey,
       createdAt: new Date().toISOString(),
     };
 
-    await putGunData('holders', holderId, holderObj);
+    gun.get('holders').get(holderId).put(holderObj);
 
     return res.json({
       success: true,
@@ -49,9 +35,6 @@ async function registerHolder(req, res) {
 async function getHolderCredentials(req, res) {
   try {
     const { holderId } = req.params;
-    if (!isValidId(holderId)) {
-      return res.status(400).json({ success: false, error: 'holderId must be a valid ID.' });
-    }
     const allCreds = await getGunCollection('credentials');
 
     const holderCreds = allCreds
@@ -95,8 +78,8 @@ async function getHolders(req, res) {
 async function deleteCredential(req, res) {
   try {
     const { credentialId } = req.params;
-    if (!isValidId(credentialId)) {
-      return res.status(400).json({ success: false, error: 'credentialId must be a valid ID.' });
+    if (!credentialId) {
+      return res.status(400).json({ success: false, error: 'credentialId is required' });
     }
 
     const credential = await getGunData('credentials', credentialId);
@@ -105,10 +88,8 @@ async function deleteCredential(req, res) {
     }
 
     // GunDB deletion: set node to null
-    await Promise.all([
-      putGunData('credentials', credentialId, null),
-      putGunField('holder_credentials', credential.holderId, credentialId, null),
-    ]);
+    gun.get('credentials').get(credentialId).put(null);
+    gun.get('holder_credentials').get(credential.holderId).get(credentialId).put(null);
 
     return res.json({
       success: true,
@@ -125,10 +106,9 @@ async function deleteCredential(req, res) {
 // DEMO ONLY: Tamper a credential's data without re-signing (for Part B tamper detection test)
 async function tamperCredentialForDemo(req, res) {
   try {
-    if (process.env.NODE_ENV === 'production') return res.sendStatus(404);
     const { credentialId, fieldToChange, newValue } = req.body;
-    if (!isValidId(credentialId) || typeof fieldToChange !== 'string' || !fieldToChange.trim() || fieldToChange.length > 80) {
-      return res.status(400).json({ success: false, error: 'A valid credentialId and fieldToChange (1 to 80 characters) are required.' });
+    if (!credentialId || !fieldToChange) {
+      return res.status(400).json({ success: false, error: 'credentialId and fieldToChange are required' });
     }
 
     const credential = await getGunData('credentials', credentialId);
@@ -144,7 +124,7 @@ async function tamperCredentialForDemo(req, res) {
     // Tamper the data WITHOUT updating hash or signature — this is the key
     parsedData[fieldToChange] = newValue;
 
-    await putGunField('credentials', credentialId, 'data', JSON.stringify(parsedData));
+    gun.get('credentials').get(credentialId).get('data').put(JSON.stringify(parsedData));
 
     return res.json({
       success: true,

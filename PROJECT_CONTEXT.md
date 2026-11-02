@@ -25,7 +25,7 @@ TrustPass eliminates manual, slow (2-3 week) document verification and high-cost
 | **Backend API** | Node.js + Express (Port 5000) | `backend/server.js` — REST controllers and routes |
 | **Decentralized Database** | GunDB (Port 8765, P2P Graph DB) | `backend/db/gunSetup.js` — Peer storage in `backend/radata` |
 | **Cryptography** | Node `crypto` Module (Ed25519 & SHA-256) | `backend/crypto/` — Key generation, hashing, sign & verify |
-| **Identity Standard** | `did:key` (Ed25519 multicodec + base58btc) | `backend/crypto/keys.js` — Self-sovereign DID generation |
+| **Identity Standard** | `did:key` (Hex-DER simplified encoding) | `backend/crypto/keys.js` — Self-sovereign DID generation |
 | **Keystore** | Local JSON Store (`keystore.json`, git-ignored) | `backend/db/keystore.js` — Private key isolation |
 
 ---
@@ -107,17 +107,16 @@ TrustPass/
 - **Frontend Dashboard:** Fully wired React frontend consuming backend APIs with live status badges.
 
 ### Mocked / Simplified Aspects:
-- **Credential Hash Versioning:** New credentials use recursive canonical JSON hashing (`hashVersion: 2`). Unversioned historical credentials retain the original top-level serialization for compatibility.
+- **`did:key` Encoding:** Uses a simplified hex DER slice (`did:key:z302a3...`) rather than full multicodec/multibase Base58 encoding. (Documented in Section 6.2 of `README.md` as acceptable for demo).
 - **Network Peers:** GunDB is configured as a single local peer node; additional network peers can be attached via GunDB configuration.
 
 ---
 
-## 6. Remaining Scope Before Production
+## 6. Gap Analysis & Future Extensions
 
 | Gap / Area | Current State | Target State / Proposed Fix |
 |---|---|---|
-| **Authentication and authorization** | Public demo endpoints; issuer ID is not an authenticated identity. | Add real user accounts, issuer/holder authorization, and protect destructive operations. |
-| **Key management** | Private keys are stored unencrypted in a local JSON keystore. | Use encrypted, access-controlled key storage and define key rotation and recovery. |
-| **GunDB deployment** | Single local peer with time-bounded reads. | Design, configure, and monitor a multi-peer deployment with replication and backup policy. |
-| **Schema validation** | Built-in checks for marksheet and degree; other types accept generic objects. | Adopt published JSON Schemas and version them with credential types. |
-| **Operational verification** | Backend syntax checks and frontend production build are available. | Add automated API and browser integration coverage in CI. |
+| **Credential Revocation** | Schema contains `status: "active"`. | Add `POST /api/issuer/revoke` endpoint to set `status: "revoked"` and enforce status check in `verifier.controller.js`. |
+| **GunDB Async Timeout** | Helper `getGunCollection` uses a 1.5s timeout buffer. | Replace fixed timer with event listener or indexed graph references for instant resolution on cold starts. |
+| **Strict JSON Schema Validation** | Accepts arbitrary JSON payloads. | Optional schema validator (AJV or JSON Schema) to enforce required fields for `marksheet` or `degree` types. |
+| **Error Handling UI** | Basic badge alerts in frontend. | Add Toast notifications and field-level form validation. |

@@ -1,49 +1,251 @@
-# TrustPass Implementation Plan
+# IMPLEMENTATION_PLAN.md — TrustPass Technical Build Plan
 
-**Status (2026-10-30):** the three-role demo flows are implemented. This file tracks the current behavior and work needed before production use.
+## 1. Executive Goal & Scope
 
-## Completed demo flows
+This document defines the comprehensive technical implementation plan for **TrustPass**. It details backend architectures, complete API contracts, GunDB graph schemas, frontend wiring, and step-by-step refinement tasks.
 
-- Issuers register an Ed25519 identity, issue signed credentials, and revoke credentials.
-- Holders register an identity, list their credentials, share credential IDs, and delete credentials.
-- Verifiers recompute credential hashes, validate issuer signatures, apply field rules, and record each verification attempt in GunDB.
-- The issuer directory, role dashboards, verifier history, global audit ledger, and tamper demonstration are wired to the API.
-- New identifiers use standard Ed25519 `did:key` multicodec and base58btc encoding.
-- Newly issued credentials use recursive canonical JSON hashing (`hashVersion: 2`). Historical records without a version use the original serialization for compatibility.
-- IDs and built-in credential types are validated; ordered rules require numeric values.
-- Local data paths are ignored by Git. The demo tamper and database dump endpoints return 404 in production mode.
-- Backend syntax check and frontend production build pass. Dependency audits are clean.
+---
 
-## API contract
+## 2. API Contracts & Endpoints
 
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | API status |
-| `POST` | `/api/issuer/register` | Create issuer identity and local signing key |
-| `GET` | `/api/issuer/list` | List public issuers |
-| `POST` | `/api/issuer/issue` | Sign and store a credential (private keys are never accepted in the request) |
-| `POST` | `/api/issuer/revoke` | Revoke an issuer credential |
-| `POST` | `/api/holder/register` | Create holder identity |
-| `GET` | `/api/holder/list` | List public holders |
-| `GET` | `/api/holder/:holderId/credentials` | List holder credentials |
-| `DELETE` | `/api/holder/credential/:credentialId` | Permanently remove a credential |
-| `POST` | `/api/verifier/verify` | Verify signature/hash and optional eligibility rule |
-| `GET` | `/api/verifier/transactions/:credentialId` | Read audit history; use `all` for all records |
+### 2.1 Issuer API (`/api/issuer`)
 
-## Data flow
+#### 1. Register Issuer
+- **Method:** `POST /api/issuer/register`
+- **Request Payload:**
+  ```json
+  {
+    "name": "ABC College",
+    "customId": "ISSUER-001" // Optional
+  }
+  ```
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "message": "Issuer registered successfully",
+    "issuer": {
+      "issuerId": "ISSUER-001",
+      "name": "ABC College",
+      "issuerDID": "did:key:z302a30...",
+      "publicKey": "-----BEGIN PUBLIC KEY-----\n...",
+      "createdAt": "2026-08-24T15:00:00.000Z"
+    }
+  }
+  ```
 
-```text
-Issuer ──register──> Ed25519 keypair + did:key
-Issuer ──issue─────> canonical claim hash + signature ──> GunDB credential
-Holder ──lookup────> credentials by holderId
-Verifier ─verify───> issuer key + hash + signature + optional rule
-Verifier ──────────> append verification transaction to GunDB
+#### 2. Issue Credential
+- **Method:** `POST /api/issuer/issue`
+- **Request Payload:**
+  ```json
+  {
+    "issuerId": "ISSUER-001",
+    "holderId": "HOLDER-001",
+    "schemaType": "marksheet",
+    "data": {
+      "name": "Rahul Sharma",
+      "PCM": 89,
+      "rollNo": "2026-CS-101"
+    },
+    "issuerPrivateKey": "..." // Optional (defaults to keystore lookup)
+  }
+  ```
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "credentialId": "CRED-A1B2C3D4",
+    "credential": {
+      "credentialId": "CRED-A1B2C3D4",
+      "issuerId": "ISSUER-001",
+      "holderId": "HOLDER-001",
+      "schemaType": "marksheet",
+      "data": { "name": "Rahul Sharma", "PCM": 89 },
+      "dataHash": "cc0d61cc07e2...",
+      "signature": "/UpwINWsdisJ...",
+      "status": "active",
+      "issuedAt": "2026-08-24T15:05:00.000Z"
+    }
+  }
+  ```
+
+#### 3. List Issuers
+- **Method:** `GET /api/issuer/list`
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "issuers": [ /* Array of issuer objects */ ]
+  }
+  ```
+
+#### 4. Revoke Credential (Refinement Step)
+- **Method:** `POST /api/issuer/revoke`
+- **Request Payload:**
+  ```json
+  {
+    "credentialId": "CRED-A1B2C3D4",
+    "issuerId": "ISSUER-001"
+  }
+  ```
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "message": "Credential CRED-A1B2C3D4 revoked successfully",
+    "status": "revoked"
+  }
+  ```
+
+---
+
+### 2.2 Holder API (`/api/holder`)
+
+#### 1. Register Holder
+- **Method:** `POST /api/holder/register`
+- **Request Payload:**
+  ```json
+  {
+    "name": "Rahul Sharma",
+    "customId": "HOLDER-001"
+  }
+  ```
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "holder": {
+      "holderId": "HOLDER-001",
+      "name": "Rahul Sharma",
+      "holderDID": "did:key:z302a30...",
+      "publicKey": "-----BEGIN PUBLIC KEY-----\n...",
+      "createdAt": "2026-08-24T15:10:00.000Z"
+    }
+  }
+  ```
+
+#### 2. Get Holder Credentials
+- **Method:** `GET /api/holder/:holderId/credentials`
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "holderId": "HOLDER-001",
+    "credentials": [ /* Array of credential objects owned by holder */ ]
+  }
+  ```
+
+---
+
+### 2.3 Verifier API (`/api/verifier`)
+
+#### 1. Verify Credential
+- **Method:** `POST /api/verifier/verify`
+- **Request Payload:**
+  ```json
+  {
+    "credentialId": "CRED-A1B2C3D4",
+    "verifierName": "XYZ Tech Company",
+    "ruleField": "PCM",
+    "ruleOperator": ">=",
+    "ruleValue": "85"
+  }
+  ```
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "transaction": {
+      "transactionId": "TXN-B7F72645",
+      "credentialId": "CRED-A1B2C3D4",
+      "verifierName": "XYZ Tech Company",
+      "ruleApplied": "PCM >= 85",
+      "signatureValid": true,
+      "tampered": false,
+      "actualValue": "89",
+      "result": "eligible", // or "not_eligible", "revoked", "tampered_data", "invalid_signature"
+      "checkedAt": "2026-08-24T15:15:00.000Z"
+    },
+    "verificationDetails": {
+      "credentialId": "CRED-A1B2C3D4",
+      "issuerId": "ISSUER-001",
+      "issuerName": "ABC College",
+      "holderId": "HOLDER-001",
+      "schemaType": "marksheet",
+      "originalDataHash": "cc0d61cc...",
+      "recomputedHash": "cc0d61cc...",
+      "tampered": false,
+      "signatureValid": true,
+      "data": { "name": "Rahul Sharma", "PCM": 89 }
+    }
+  }
+  ```
+
+#### 2. Get Transaction Audit Logs
+- **Method:** `GET /api/verifier/transactions/:credentialId`  
+  *(Use `:credentialId = all` for complete global ledger)*
+- **Response Payload:**
+  ```json
+  {
+    "success": true,
+    "transactions": [ /* Array of transaction objects sorted by checkedAt descending */ ]
+  }
+  ```
+
+---
+
+## 3. Database Schema (GunDB Nodes)
+
+```
+issuers/
+  {issuerId} -> { issuerId, name, issuerDID, publicKey, createdAt }
+
+holders/
+  {holderId} -> { holderId, name, holderDID, publicKey, createdAt }
+
+credentials/
+  {credentialId} -> { credentialId, issuerId, holderId, schemaType, data (JSON string), dataHash, signature, status, issuedAt }
+
+transactions/
+  {transactionId} -> { transactionId, credentialId, verifierName, ruleApplied, signatureValid, tampered, actualValue, result, checkedAt }
 ```
 
-## Production hardening roadmap
+---
 
-1. Add authentication and authorization. Public demo endpoints do not prove that a caller controls an issuer or holder identity.
-2. Encrypt and access-control the local private-key store; define rotation and recovery.
-3. Deploy multiple GunDB peers with replication, backups, and monitoring.
-4. Add automated API and browser integration coverage in CI.
-5. Publish versioned JSON Schemas and retention rules for credential types.
+## 4. Frontend Component Wiring Map
+
+```
+[ Navbar.jsx ]
+  ├── /issuer    ──> [ IssuerDashboard.jsx ]  ──> Calls registerIssuerApi, issueCredentialApi, getIssuersApi
+  ├── /holder    ──> [ HolderDashboard.jsx ]  ──> Calls registerHolderApi, getHoldersApi, getHolderCredentialsApi
+  ├── /verifier  ──> [ VerifierDashboard.jsx ]──> Calls verifyCredentialApi, getTransactionsApi
+  └── /audit     ──> [ AuditLedgerPage.jsx ]  ──> Calls getTransactionsApi('all')
+```
+
+---
+
+## 5. Step-by-Step Refinement Build Order
+
+### Task 1: Add Credential Revocation Support
+- Update `issuer.controller.js` to add `revokeCredential`.
+- Add route `POST /api/issuer/revoke` in `issuer.routes.js`.
+- Update `verifier.controller.js` to check if `credential.status === 'revoked'` and mark result as `'revoked_credential'`.
+- Wire Revoke action button on `IssuerDashboard.jsx`.
+
+### Task 2: Standardize DID Format Option
+- Enhance `backend/crypto/keys.js` with optional standard `did:key` multicodec prefix (`z6Mk...`) alongside simplified hex DER format.
+
+### Task 3: Optimization & Error Handling
+- Optimize GunDB collection queries in `db/gunSetup.js`.
+- Add form validation and error handling across frontend forms.
+
+### Task 4: Automated End-to-End Test Suite
+- Run `backend/test-backend.js` crypto test.
+- Run `frontend/npm run build` static verification.
+
+---
+
+## 6. Open Questions & Ambiguities
+
+1. **Multicodec vs Hex `did:key`**: The project guide notes simplified hex `did:key` is sufficient for viva presentation. Should standard multicodec Base58 `did:key` be added as an optional flag?
+2. **Credential Revocation Flow**: Should revoked credentials be soft-deleted or marked with `status: "revoked"` in GunDB? (Recommendation: Use `status: "revoked"` for auditability).

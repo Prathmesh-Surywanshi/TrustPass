@@ -5,13 +5,13 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js",
-    "check": "node --check server.js && node --check controllers/holder.controller.js && node --check controllers/issuer.controller.js && node --check controllers/verifier.controller.js && node --check crypto/hash.js && node --check crypto/keys.js && node --check db/gunSetup.js && node --check utils/validation.js"
+    "dev": "node server.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "express": "^4.22.3",
-    "gun": "^0.2020.1239"
+    "express": "^4.19.2",
+    "gun": "^0.2020.1239",
+    "uuid": "^9.0.1"
   }
 }

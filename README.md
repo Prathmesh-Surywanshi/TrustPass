@@ -1,105 +1,439 @@
-# TrustPass
+# TrustPass — Complete Implementation Guide
 
-TrustPass is a demo application for issuing, holding, and verifying digitally signed credentials. Issuers sign JSON claims with Ed25519 keys, the verifier checks the signature and SHA-256 data hash, and optional field rules evaluate claims such as `PCM >= 85`. The app stores registry records, credentials, and verification history in GunDB. It does not use a blockchain.
+**Decentralized DID-VC Based Automated Credential Verification and Enrollment System (Without Blockchain)**
 
-## Features
+This document is the single source of truth for the team. It explains exactly what to build, in what order, with what tools, and why — from an empty folder to a working demo.
 
-- Issuer and holder DID registration with standard Ed25519 `did:key` identifiers.
-- Credential issuance with schema checks for marksheets and degrees, plus generic JSON credentials.
-- Ed25519 signatures and recursively canonicalized SHA-256 hashes.
-- Verification outcomes for valid, ineligible, revoked, tampered, and malformed credentials.
-- Verification history and issuer directory pages.
-- Holder wallet lookup, copyable credential IDs, and credential deletion.
-- Demo tools for demonstrating tamper detection.
+---
 
-## Requirements
+## 1. What We Are Actually Building
 
-- Node.js 18 or newer and npm.
-- Two free local ports: 3000 (Vite) and 5000 (API). GunDB uses port 8765 by default.
+A web system with three roles:
 
-## Run locally
+- **Issuer** — any organization (we'll demo with a college) that creates and digitally signs a credential (e.g., a marksheet) for a person.
+- **Holder** — the person who owns the credential (e.g., a student).
+- **Verifier** — anyone who checks the credential (e.g., a placement company), applying their own rule (e.g., "PCM ≥ 85").
 
-Open two terminals from the repository root.
+The system proves authenticity and applies the rule **automatically, in milliseconds**, using cryptography — no blockchain, no manual document checking, no phone calls to the issuer.
 
-### 1. Backend
+The engine is **generic**: the credential can hold any fields, and the verifier can check any rule. We demo it with student marksheets, but nothing is hardcoded to that use case.
 
-```powershell
-cd backend
-Copy-Item .env.example .env
-npm ci
-npm run dev
+---
+
+## 2. Final Tech Stack (Locked — Do Not Deviate Mid-Project)
+
+| Layer | Tool | Install Command |
+|---|---|---|
+| Frontend | React.js (Vite) | `npm create vite@latest frontend -- --template react` |
+| Backend | Node.js + Express | `npm install express cors dotenv` |
+| Decentralized Database | GunDB | `npm install gun` |
+| Cryptography | Node's built-in `crypto` module | (no install needed) |
+| Identity | `did:key` — self-generated, no registry | (built with `crypto`) |
+| Credential Format | JSON (W3C VC-style structure) | — |
+| Dev Tools | Git, GitHub, Postman, VS Code | — |
+
+**Why each of these, in one line each (for your report/viva):**
+- **React** — component-based UI, fastest to build 3 dashboards (Issuer/Holder/Verifier).
+- **Node + Express** — same language as frontend, simple REST API, huge crypto/GunDB ecosystem.
+- **GunDB** — real peer-to-peer, open-source, decentralized database; explicitly NOT blockchain (no mining, no gas fees, no consensus voting) — this is the core proof point of your comparison study.
+- **Node crypto module** — industry-standard, no external dependency risk, supports SHA-256 hashing and RSA/Ed25519 signing out of the box.
+- **did:key** — simplest DID method; the DID is derived directly from a public key, requiring no external registry or server lookup.
+
+---
+
+## 3. Project Folder Structure
+
+```
+trustpass/
+├── backend/
+│   ├── server.js                 # Express app entry point
+│   ├── db/
+│   │   └── gunSetup.js           # GunDB initialization
+│   ├── crypto/
+│   │   ├── keys.js               # Generate DID + key pairs
+│   │   ├── hash.js               # SHA-256 hashing
+│   │   └── sign.js               # Sign & verify signatures
+│   ├── routes/
+│   │   ├── issuer.routes.js      # Issuer endpoints
+│   │   ├── holder.routes.js      # Holder endpoints
+│   │   └── verifier.routes.js    # Verifier endpoints
+│   ├── controllers/
+│   │   ├── issuer.controller.js
+│   │   ├── holder.controller.js
+│   │   └── verifier.controller.js
+│   ├── .env
+│   └── package.json
+│
+├── frontend/
+│   ├── src/
+│   │   ├── pages/
+│   │   │   ├── IssuerDashboard.jsx
+│   │   │   ├── HolderDashboard.jsx
+│   │   │   └── VerifierDashboard.jsx
+│   │   ├── components/
+│   │   ├── api/
+│   │   │   └── apiClient.js
+│   │   └── App.jsx
+│   └── package.json
+│
+├── docs/
+│   ├── architecture-diagram.png
+│   ├── db-schema.md
+│   └── comparison-report.md
+│
+└── README.md
 ```
 
-The API runs at `http://localhost:5000`; the GunDB peer listens on `http://localhost:8765`.
+Everyone on the team should clone this exact structure so file paths in each other's code don't break.
 
-### 2. Frontend
+---
 
-```powershell
-cd frontend
-npm ci
-npm run dev
+## 4. Database Design (GunDB Collections)
+
+GunDB stores data as key-value "nodes." Think of each collection below as a folder of records.
+
+### 4.1 `issuers`
 ```
+issuers/{issuerId} = {
+  issuerId: "ISSUER-001",
+  name: "ABC College",
+  issuerDID: "did:key:z6Mkf...abc",
+  publicKey: "04a3f5c9...",
+  createdAt: "2026-08-01T10:00:00Z"
+}
+```
+Private key for an issuer is **never** stored in GunDB (which is meant to sync/replicate). It stays only in a local encrypted keystore file on the issuer's own machine/session (explained in Section 6.2).
 
-Open `http://localhost:3000`. Vite proxies `/api` requests to the backend.
-
-The backend writes private signing keys to `backend/keystore.json` and GunDB data to `backend/radata/`. Back up the keystore securely: losing it means the corresponding issuer cannot issue or revoke credentials. Never commit either path.
-
-## Demo flow
-
-1. On **Issuer Portal**, register an issuer with a new ID.
-2. On **Holder Wallet**, register a holder with a new ID.
-3. Issue a sample marksheet for that holder from the Issuer Portal.
-4. Copy its credential ID into **Verifier Engine**, apply `PCM >= 85`, and verify.
-5. Use **Audit Ledger** to review the check. A failed eligibility rule is logged too.
-6. Optionally use **Demo Test Lab** to change a credential claim without re-signing and show that verification detects the changed hash.
-
-Custom IDs are unique. Re-registering an ID returns `409`; use a fresh ID for a new demo identity. For a clean local demo, stop the backend and back up or remove its local GunDB data and keystore before starting over.
-
-## API overview
-
-| Method | Endpoint | Purpose |
-| --- | --- | --- |
-| `GET` | `/api/health` | API health check |
-| `POST` | `/api/issuer/register` | Register issuer and generate keys |
-| `GET` | `/api/issuer/list` | List public issuer records |
-| `POST` | `/api/issuer/issue` | Issue a signed credential |
-| `POST` | `/api/issuer/revoke` | Revoke an issuer credential |
-| `POST` | `/api/holder/register` | Register holder identity |
-| `GET` | `/api/holder/list` | List public holder records |
-| `GET` | `/api/holder/:holderId/credentials` | List credentials in a holder wallet |
-| `DELETE` | `/api/holder/credential/:credentialId` | Delete a credential |
-| `POST` | `/api/verifier/verify` | Verify credential and optionally evaluate a rule |
-| `GET` | `/api/verifier/transactions/:credentialId` | Read per-credential history; use `all` for global history |
-
-Example verification request:
-
-```json
-{
-  "credentialId": "CRED-...",
-  "verifierName": "Example Employer",
-  "ruleField": "PCM",
-  "ruleOperator": ">=",
-  "ruleValue": "85"
+### 4.2 `holders`
+```
+holders/{holderId} = {
+  holderId: "HOLDER-001",
+  name: "Rahul Sharma",
+  holderDID: "did:key:z6Mkr...xyz",
+  publicKey: "04b7e2a1...",
+  createdAt: "2026-08-01T10:05:00Z"
 }
 ```
 
-Supported operators are `>=`, `<=`, `>`, `<`, `==`, and `!=`. Ordered comparisons require numeric values. Omit the rule fields to perform signature and integrity verification only.
-
-## Configuration
-
-Copy `backend/.env.example` to `backend/.env` and adjust `PORT` or `GUN_PORT` if needed. The frontend proxy target is configured in `frontend/vite.config.js`.
-
-## Verification commands
-
-```powershell
-cd backend
-npm run check
-cd ..\frontend
-npm run build
+### 4.3 `credentials`
+```
+credentials/{credentialId} = {
+  credentialId: "CRED-00123",
+  issuerId: "ISSUER-001",
+  holderId: "HOLDER-001",
+  schemaType: "marksheet",          // generic label, not hardcoded logic
+  data: { "name": "Rahul", "PCM": 89, "issuedAt": "2026-08-11" },
+  dataHash: "9f8a3c2e1b7d4f6a...",
+  signature: "MEUCIQCx7f2a...",
+  status: "active"                  // or "revoked"
+}
 ```
 
-## Security and scope
+### 4.4 `transactions` (the transparency log)
+```
+transactions/{transactionId} = {
+  transactionId: "TXN-000456",
+  credentialId: "CRED-00123",
+  verifierName: "XYZ Company",
+  ruleApplied: "PCM >= 85",
+  signatureValid: true,
+  result: "eligible",               // or "not_eligible"
+  checkedAt: "2026-08-11T11:30:00Z"
+}
+```
 
-This repository is a classroom/demo implementation. It has no user authentication or authorization layer, and its destructive credential operations must not be exposed to untrusted users. It does not encrypt the local JSON keystore, provide key recovery, or implement a multi-peer production deployment. The demo tamper endpoint and database dump are disabled when `NODE_ENV=production`; production deployment still requires proper authentication, authorization, encrypted key management, request limits, and operational monitoring.
+Every verification attempt is written here — pass or fail — so nothing is hidden.
 
-Older credentials without a `hashVersion` field are verified using the original hash serialization for compatibility. Newly issued credentials use recursive canonicalization (`hashVersion: 2`).
+---
+
+## 5. Build Order (Follow This Sequence — Don't Skip Ahead)
+
+1. **Backend skeleton** — Express server running, GunDB connected.
+2. **Crypto module** — key generation, hashing, signing, verifying (test with plain scripts first, no UI needed yet).
+3. **Issuer API** — register issuer, issue a credential.
+4. **Holder API** — register holder, view own credentials.
+5. **Verifier API** — fetch credential, verify, apply rule, log transaction.
+6. **Frontend: Issuer Dashboard** — form to issue a credential.
+7. **Frontend: Holder Dashboard** — list of owned credentials.
+8. **Frontend: Verifier Dashboard** — enter rule, check a credential, see result.
+9. **End-to-end test** — issue → hold → verify → log, using the student/PCM example.
+10. **Polish + report writing** — screenshots, comparison table, final docs.
+
+Assign these as 4 milestones across your 4 team members (see Section 10).
+
+---
+
+## 6. Backend Implementation — Step by Step
+
+### 6.1 Server Setup
+
+```js
+// backend/server.js
+const express = require('express');
+const cors = require('cors');
+require('dotenv').config();
+
+const issuerRoutes = require('./routes/issuer.routes');
+const holderRoutes = require('./routes/holder.routes');
+const verifierRoutes = require('./routes/verifier.routes');
+
+const app = express();
+app.use(cors());
+app.use(express.json());
+
+app.use('/api/issuer', issuerRoutes);
+app.use('/api/holder', holderRoutes);
+app.use('/api/verifier', verifierRoutes);
+
+const PORT = process.env.PORT || 5000;
+app.listen(PORT, () => console.log(`TrustPass backend running on port ${PORT}`));
+```
+
+### 6.2 Key Generation & DID Creation
+
+```js
+// backend/crypto/keys.js
+const crypto = require('crypto');
+
+function generateKeyPair() {
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
+  const pubKeyDER = publicKey.export({ type: 'spki', format: 'der' });
+  const did = 'did:key:z' + pubKeyDER.toString('hex').slice(0, 40); // simplified did:key encoding
+  return {
+    did,
+    publicKey: publicKey.export({ type: 'spki', format: 'pem' }),
+    privateKey: privateKey.export({ type: 'pkcs8', format: 'pem' }), // keep this local & secret
+  };
+}
+
+module.exports = { generateKeyPair };
+```
+
+> Note: production `did:key` uses multibase/multicodec encoding of the raw public key. For the project demo, the simplified hex-based DID above is sufficient and easy to explain in your viva — just be upfront that it's a simplified implementation of the spec, not a full multicodec implementation.
+
+**Private key handling rule for the whole team:** private keys are generated once per issuer/holder and stored in a local `keystore.json` file on the backend server (or encrypted in browser storage for a more advanced version) — **never** pushed to GunDB or GitHub. Add `keystore.json` to `.gitignore` immediately.
+
+### 6.3 Hashing
+
+```js
+// backend/crypto/hash.js
+const crypto = require('crypto');
+
+function hashData(dataObject) {
+  const json = JSON.stringify(dataObject);
+  return crypto.createHash('sha256').update(json).digest('hex');
+}
+
+module.exports = { hashData };
+```
+
+### 6.4 Signing & Verifying
+
+```js
+// backend/crypto/sign.js
+const crypto = require('crypto');
+
+function signHash(hashHex, privateKeyPem) {
+  const sign = crypto.sign(null, Buffer.from(hashHex), privateKeyPem);
+  return sign.toString('base64');
+}
+
+function verifySignature(hashHex, signatureBase64, publicKeyPem) {
+  return crypto.verify(
+    null,
+    Buffer.from(hashHex),
+    publicKeyPem,
+    Buffer.from(signatureBase64, 'base64')
+  );
+}
+
+module.exports = { signHash, verifySignature };
+```
+
+### 6.5 GunDB Setup
+
+```js
+// backend/db/gunSetup.js
+const Gun = require('gun');
+const http = require('http');
+
+const server = http.createServer().listen(8765);
+const gun = Gun({ web: server });
+
+module.exports = gun;
+```
+
+Every controller imports this single `gun` instance to read/write.
+
+### 6.6 Issuer Controller (Issue a Credential)
+
+```js
+// backend/controllers/issuer.controller.js
+const gun = require('../db/gunSetup');
+const { hashData } = require('../crypto/hash');
+const { signHash } = require('../crypto/sign');
+const { v4: uuidv4 } = require('uuid');
+
+async function issueCredential(req, res) {
+  const { issuerId, holderId, schemaType, data, issuerPrivateKey } = req.body;
+
+  const credentialId = 'CRED-' + uuidv4().slice(0, 8).toUpperCase();
+  const dataHash = hashData(data);
+  const signature = signHash(dataHash, issuerPrivateKey);
+
+  const credential = {
+    credentialId,
+    issuerId,
+    holderId,
+    schemaType,
+    data,
+    dataHash,
+    signature,
+    status: 'active',
+  };
+
+  gun.get('credentials').get(credentialId).put(credential);
+
+  res.json({ success: true, credentialId, credential });
+}
+
+module.exports = { issueCredential };
+```
+
+### 6.7 Verifier Controller (Verify + Apply Rule + Log)
+
+```js
+// backend/controllers/verifier.controller.js
+const gun = require('../db/gunSetup');
+const { hashData } = require('../crypto/hash');
+const { verifySignature } = require('../crypto/sign');
+const { v4: uuidv4 } = require('uuid');
+
+async function verifyCredential(req, res) {
+  const { credentialId, verifierName, ruleField, ruleOperator, ruleValue } = req.body;
+
+  gun.get('credentials').get(credentialId).once(async (credential) => {
+    gun.get('issuers').get(credential.issuerId).once((issuer) => {
+      const recomputedHash = hashData(credential.data);
+      const tampered = recomputedHash !== credential.dataHash;
+      const sigValid = !tampered && verifySignature(credential.dataHash, credential.signature, issuer.publicKey);
+
+      let result = 'not_eligible';
+      if (sigValid) {
+        const actual = credential.data[ruleField];
+        if (ruleOperator === '>=' && actual >= ruleValue) result = 'eligible';
+        if (ruleOperator === '==' && actual === ruleValue) result = 'eligible';
+        // extend with more operators as needed
+      }
+
+      const transactionId = 'TXN-' + uuidv4().slice(0, 8).toUpperCase();
+      const transaction = {
+        transactionId,
+        credentialId,
+        verifierName,
+        ruleApplied: `${ruleField} ${ruleOperator} ${ruleValue}`,
+        signatureValid: sigValid,
+        result,
+        checkedAt: new Date().toISOString(),
+      };
+
+      gun.get('transactions').get(transactionId).put(transaction);
+
+      res.json({ success: true, transaction });
+    });
+  });
+}
+
+module.exports = { verifyCredential };
+```
+
+This one function is the **heart of the whole project** — make sure every team member understands this flow before moving to frontend work.
+
+---
+
+## 7. API Endpoint List (for Postman testing + frontend integration)
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| POST | `/api/issuer/register` | Create a new issuer (generates DID + keys) |
+| POST | `/api/issuer/issue` | Issue a signed credential to a holder |
+| POST | `/api/holder/register` | Create a new holder (generates DID + keys) |
+| GET | `/api/holder/:holderId/credentials` | List all credentials owned by a holder |
+| POST | `/api/verifier/verify` | Verify a credential + apply rule + log transaction |
+| GET | `/api/verifier/transactions/:credentialId` | View all past checks for a credential (audit trail) |
+
+Test every endpoint in Postman **before** wiring up the frontend — this isolates backend bugs from frontend bugs.
+
+---
+
+## 8. Frontend Implementation
+
+### 8.1 Issuer Dashboard
+- Form fields: Holder ID, Schema Type (dropdown: marksheet / certificate / custom), dynamic key-value fields for `data`
+- Button: "Issue Credential" → calls `/api/issuer/issue`
+- Shows the resulting `credentialId` and signature on success
+
+### 8.2 Holder Dashboard
+- Input: Holder ID → fetches and lists all credentials via `/api/holder/:holderId/credentials`
+- Each credential card shows: schema type, issuer name, status, and a "Copy Credential ID" button (to share with a verifier)
+
+### 8.3 Verifier Dashboard
+- Input: Credential ID (shared by holder)
+- Input: Rule builder — field name, operator (`>=`, `==`, etc.), value (e.g., `PCM >= 85`)
+- Button: "Verify" → calls `/api/verifier/verify`
+- Shows result: ✅ Eligible / ❌ Not Eligible, plus the transaction ID
+- A small "Transaction History" table below, pulling from `/api/verifier/transactions/:credentialId`
+
+Keep these 3 dashboards on 3 separate routes (`/issuer`, `/holder`, `/verifier`) using React Router, so anyone can demo each role independently during the viva.
+
+---
+
+## 9. End-to-End Demo Script (Use This Exact Flow for Your Presentation)
+
+1. On **Issuer Dashboard**: register "ABC College" as issuer.
+2. Still on Issuer Dashboard: issue a credential to a holder with `data = { name: "Rahul", PCM: 89 }`. Note the `credentialId`.
+3. On **Holder Dashboard**: register "Rahul" as holder, then look up his credentials and confirm the marksheet appears.
+4. On **Verifier Dashboard**: enter the `credentialId`, set rule `PCM >= 85`, click Verify → should show ✅ Eligible.
+5. Repeat step 4 with a second credential where `PCM = 78` → should show ❌ Not Eligible, but still show a transaction ID and appear in the transaction history (proving transparency even on rejection).
+6. Show the **Transaction History** table for both credentials — this is your strongest visual proof point for "automated, transparent, non-blockchain decentralization."
+
+---
+
+## 10. Suggested Task Split (4 Members)
+
+| Member | Owns |
+|---|---|
+| Member 1 | Backend core: server setup, GunDB integration, crypto module (Sections 6.1–6.5) |
+| Member 2 | Backend controllers + routes: issuer/holder/verifier logic (Sections 6.6–6.7, Section 7) |
+| Member 3 | Frontend: Issuer + Holder dashboards (Section 8.1–8.2) |
+| Member 4 | Frontend: Verifier dashboard + transaction history + end-to-end testing (Section 8.3–9) |
+
+Everyone contributes to the report/comparison study regardless of code role.
+
+---
+
+## 11. What to Screenshot for the Report
+
+- Issuer Dashboard after issuing a credential (showing hash + signature)
+- Holder Dashboard showing owned credentials
+- Verifier Dashboard: one "Eligible" result, one "Not Eligible" result
+- Transaction history table (proves the audit trail)
+- Postman screenshots of raw JSON responses (proves the credential structure matches W3C VC style)
+
+---
+
+## 12. Common Pitfalls to Avoid
+
+- **Don't** store private keys in GunDB or commit them to GitHub — this breaks the entire security model.
+- **Don't** hardcode the eligibility rule in the backend — always take `ruleField`/`ruleOperator`/`ruleValue` from the verifier's request, so the engine stays generic.
+- **Don't** skip the "not eligible" logging — that transparency feature is one of your project's key selling points in the report.
+- **Don't** forget `.gitignore` for `node_modules/`, `.env`, and `keystore.json` before your first commit.
+
+---
+
+## 13. Immediate Next Steps (Today)
+
+1. Create the GitHub repo named `trustpass`, add `.gitignore` (Node template), invite all 4 members.
+2. Everyone runs `npm init` in their assigned folder and installs the packages listed in Section 2.
+3. Member 1 gets the Express server + GunDB running locally and pushes it first — everyone else builds on top of that base.
+4. Set a short internal deadline (e.g., 3–4 days) to have Sections 6.1–6.7 (full backend) working and tested in Postman before anyone touches the frontend.
