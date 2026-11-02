@@ -7,17 +7,7 @@ const holderRoutes = require('./routes/holder.routes');
 const verifierRoutes = require('./routes/verifier.routes');
 
 const app = express();
-const allowedOrigins = (process.env.CORS_ORIGIN || 'http://localhost:3000')
-  .split(',')
-  .map((origin) => origin.trim())
-  .filter(Boolean);
-if (process.env.NODE_ENV === 'production' && (!process.env.CORS_ORIGIN || allowedOrigins.includes('*'))) {
-  throw new Error('Set CORS_ORIGIN to one or more explicit frontend origins in production.');
-}
-app.use(cors({ origin: (origin, callback) => {
-  if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
-  return callback(new Error('Origin not allowed by TrustPass CORS policy.'));
-} }));
+app.use(cors());
 app.use(express.json({ limit: '1mb' }));
 
 app.use('/api/issuer', issuerRoutes);

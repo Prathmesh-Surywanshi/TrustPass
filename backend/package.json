@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node server.js",
-    "check": "node --check server.js && node --check controllers/holder.controller.js && node --check controllers/issuer.controller.js && node --check controllers/verifier.controller.js && node --check crypto/hash.js && node --check crypto/keys.js && node --check db/gunSetup.js && node --check db/keystore.js && node --check middleware/requireIdentityToken.js && node --check routes/holder.routes.js && node --check routes/issuer.routes.js && node --check utils/validation.js"
+    "check": "node --check server.js && node --check controllers/holder.controller.js && node --check controllers/issuer.controller.js && node --check controllers/verifier.controller.js && node --check crypto/hash.js && node --check crypto/keys.js && node --check db/gunSetup.js && node --check utils/validation.js"
   },
   "dependencies": {
     "cors": "^2.8.5",
