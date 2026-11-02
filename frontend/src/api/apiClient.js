@@ -1,15 +1,14 @@
 import axios from 'axios';
 
 const API_BASE = '/api';
-const bearer = (token) => (token ? { headers: { Authorization: `Bearer ${token}` } } : {});
 
 export const registerIssuerApi = async (name, customId) => {
   const res = await axios.post(`${API_BASE}/issuer/register`, { name, customId });
   return res.data;
 };
 
-export const issueCredentialApi = async (payload, token) => {
-  const res = await axios.post(`${API_BASE}/issuer/issue`, payload, bearer(token));
+export const issueCredentialApi = async (payload) => {
+  const res = await axios.post(`${API_BASE}/issuer/issue`, payload);
   return res.data;
 };
 
@@ -18,13 +17,8 @@ export const getIssuersApi = async () => {
   return res.data;
 };
 
-export const revokeCredentialApi = async (credentialId, issuerId, token) => {
-  const res = await axios.post(`${API_BASE}/issuer/revoke`, { credentialId, issuerId }, bearer(token));
-  return res.data;
-};
-
-export const rotateIssuerTokenApi = async (issuerId, token) => {
-  const res = await axios.post(`${API_BASE}/issuer/token/rotate`, { issuerId }, bearer(token));
+export const revokeCredentialApi = async (credentialId, issuerId) => {
+  const res = await axios.post(`${API_BASE}/issuer/revoke`, { credentialId, issuerId });
   return res.data;
 };
 
@@ -38,19 +32,14 @@ export const getHoldersApi = async () => {
   return res.data;
 };
 
-export const getHolderCredentialsApi = async (holderId, token) => {
-  const res = await axios.get(`${API_BASE}/holder/${encodeURIComponent(holderId)}/credentials`, bearer(token));
+export const getHolderCredentialsApi = async (holderId) => {
+  const res = await axios.get(`${API_BASE}/holder/${encodeURIComponent(holderId)}/credentials`);
   return res.data;
 };
 
 // GDPR Right-to-Erasure
-export const deleteCredentialApi = async (credentialId, holderId, token) => {
-  const res = await axios.delete(`${API_BASE}/holder/credential/${encodeURIComponent(credentialId)}`, { data: { holderId }, ...bearer(token) });
-  return res.data;
-};
-
-export const rotateHolderTokenApi = async (holderId, token) => {
-  const res = await axios.post(`${API_BASE}/holder/token/rotate`, { holderId }, bearer(token));
+export const deleteCredentialApi = async (credentialId) => {
+  const res = await axios.delete(`${API_BASE}/holder/credential/${credentialId}`);
   return res.data;
 };
 

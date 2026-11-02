@@ -1,17 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { registerIssuerApi, issueCredentialApi, getIssuersApi, revokeCredentialApi, rotateIssuerTokenApi } from '../api/apiClient';
+import { registerIssuerApi, issueCredentialApi, getIssuersApi, revokeCredentialApi } from '../api/apiClient';
 import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert } from 'lucide-react';
 
 export default function IssuerDashboard({ showToast }) {
   // Issuer Registration State
   const [issuerName, setIssuerName] = useState('ABC College');
-  const [issuerCustomId, setIssuerCustomId] = useState('');
+  const [issuerCustomId, setIssuerCustomId] = useState('ISSUER-001');
   const [registeredIssuer, setRegisteredIssuer] = useState(null);
   const [issuersList, setIssuersList] = useState([]);
 
   // Issue Credential State
-  const [selectedIssuerId, setSelectedIssuerId] = useState('');
-  const [holderId, setHolderId] = useState('');
+  const [selectedIssuerId, setSelectedIssuerId] = useState('ISSUER-001');
+  const [holderId, setHolderId] = useState('HOLDER-001');
   const [schemaType, setSchemaType] = useState('marksheet');
   const [dataJson, setDataJson] = useState(
     JSON.stringify({ name: 'Rahul Sharma', PCM: 89, rollNo: '2026-CS-101', issuedAt: '2026-08-11' }, null, 2)
@@ -23,18 +23,6 @@ export default function IssuerDashboard({ showToast }) {
   const [createdCred, setCreatedCred] = useState(null);
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [issuerTokens, setIssuerTokens] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem('trustpass.issuerTokens') || '{}'); } catch { return {}; }
-  });
-  const [issuerTokenInput, setIssuerTokenInput] = useState('');
-  const [latestIssuerToken, setLatestIssuerToken] = useState('');
-  const [latestIssuerTokenId, setLatestIssuerTokenId] = useState('');
-
-  const rememberIssuerToken = (issuerId, token) => {
-    const updated = { ...issuerTokens, [issuerId]: token };
-    setIssuerTokens(updated);
-    sessionStorage.setItem('trustpass.issuerTokens', JSON.stringify(updated));
-  };
 
   useEffect(() => {
     fetchIssuers();
@@ -45,6 +33,9 @@ export default function IssuerDashboard({ showToast }) {
       const res = await getIssuersApi();
       if (res.success && res.issuers) {
         setIssuersList(res.issuers);
+        if (res.issuers.length > 0 && !selectedIssuerId) {
+          setSelectedIssuerId(res.issuers[0].issuerId);
+        }
       }
     } catch (e) {
       console.error(e);
@@ -57,11 +48,7 @@ export default function IssuerDashboard({ showToast }) {
     try {
       const res = await registerIssuerApi(issuerName, issuerCustomId);
       if (res.success) {
-        setRegisteredIssuer({ ...res.issuer, accessToken: res.accessToken });
-        rememberIssuerToken(res.issuer.issuerId, res.accessToken);
-        setIssuerTokenInput(res.accessToken);
-        setLatestIssuerToken(res.accessToken);
-        setLatestIssuerTokenId(res.issuer.issuerId);
+        setRegisteredIssuer(res.issuer);
         setSelectedIssuerId(res.issuer.issuerId);
         showToast('Success', `Issuer '${res.issuer.name}' registered.`, 'success');
         fetchIssuers();
@@ -89,7 +76,7 @@ export default function IssuerDashboard({ showToast }) {
         holderId,
         schemaType,
         data: parsedPayload,
-      }, issuerTokens[selectedIssuerId] || issuerTokenInput);
+      });
 
       if (res.success) {
         setCreatedCred(res.credential);
@@ -107,7 +94,7 @@ export default function IssuerDashboard({ showToast }) {
     if (!revokeCredId) return;
     setLoading(true);
     try {
-      const res = await revokeCredentialApi(revokeCredId, selectedIssuerId, issuerTokens[selectedIssuerId] || issuerTokenInput);
+      const res = await revokeCredentialApi(revokeCredId, selectedIssuerId);
       if (res.success) {
         showToast('Revoked', `Credential ${revokeCredId} has been REVOKED.`, 'warning');
         setRevokeCredId('');
@@ -116,22 +103,6 @@ export default function IssuerDashboard({ showToast }) {
       showToast('Revoke Error', err.response?.data?.error || err.message, 'error');
     } finally {
       setLoading(false);
-    }
-  };
-
-  const handleRotateToken = async () => {
-    const token = issuerTokens[selectedIssuerId] || issuerTokenInput;
-    if (!selectedIssuerId || !token) return;
-    try {
-      const result = await rotateIssuerTokenApi(selectedIssuerId, token);
-      rememberIssuerToken(selectedIssuerId, result.accessToken);
-      setIssuerTokenInput(result.accessToken);
-      setLatestIssuerToken(result.accessToken);
-      setLatestIssuerTokenId(selectedIssuerId);
-      if (registeredIssuer?.issuerId === selectedIssuerId) setRegisteredIssuer({ ...registeredIssuer, accessToken: result.accessToken });
-      showToast('Access token rotated', 'Copy and save the new token. The old token no longer works.', 'success');
-    } catch (err) {
-      showToast('Token rotation failed', err.response?.data?.error || err.message, 'error');
     }
   };
 
@@ -167,16 +138,6 @@ export default function IssuerDashboard({ showToast }) {
         </p>
       </div>
 
-      {latestIssuerToken && (
-        <div className="glass-panel" style={{ marginBottom: 20 }}>
-          <strong>Save your new issuer access token for {latestIssuerTokenId} now</strong>
-          <div className="code-block" style={{ marginTop: 8, wordBreak: 'break-all' }}>{latestIssuerToken}</div>
-          <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={() => copyToClipboard(latestIssuerToken)}>
-            <Copy size={14} /> Copy Access Token
-          </button>
-        </div>
-      )}
-
       <div className="grid-2">
         {/* Panel 1: Register Issuer */}
         <div className="glass-panel">
@@ -208,11 +169,11 @@ export default function IssuerDashboard({ showToast }) {
                 className="form-input"
                 value={issuerCustomId}
                 onChange={(e) => setIssuerCustomId(e.target.value)}
-                placeholder="Optional; leave blank to generate an ID"
+                placeholder="e.g. ISSUER-001"
               />
             </div>
 
-              <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
               <Key size={18} />
               {loading ? 'Generating Keys...' : 'Register & Generate KeyPair'}
             </button>
@@ -247,7 +208,7 @@ export default function IssuerDashboard({ showToast }) {
                 value={revokeCredId}
                 onChange={(e) => setRevokeCredId(e.target.value)}
               />
-              <button type="submit" className="btn" style={{ background: '#ffffff', borderColor: '#fca5a5', color: '#dc2626', border: '1px solid #fca5a5', fontSize: '0.8rem', padding: '8px 16px', borderRadius: 8, fontWeight: 600 }} disabled={loading || !selectedIssuerId || !(issuerTokens[selectedIssuerId] || issuerTokenInput)}>
+              <button type="submit" className="btn" style={{ background: '#ffffff', borderColor: '#fca5a5', color: '#dc2626', border: '1px solid #fca5a5', fontSize: '0.8rem', padding: '8px 16px', borderRadius: 8, fontWeight: 600 }} disabled={loading}>
                 Revoke
               </button>
             </form>
@@ -283,15 +244,10 @@ export default function IssuerDashboard({ showToast }) {
               <select
                 className="form-select"
                 value={selectedIssuerId}
-                onChange={(e) => {
-                  const issuerId = e.target.value;
-                  setSelectedIssuerId(issuerId);
-                  setIssuerTokenInput(issuerTokens[issuerId] || '');
-                }}
+                onChange={(e) => setSelectedIssuerId(e.target.value)}
               >
-                <option value="">Select a registered issuer</option>
                 {issuersList.length === 0 ? (
-                  null
+                  <option value="ISSUER-001">ISSUER-001 - ABC College</option>
                 ) : (
                   issuersList.map((iss) => (
                     <option key={iss.issuerId} value={iss.issuerId}>
@@ -303,24 +259,13 @@ export default function IssuerDashboard({ showToast }) {
             </div>
 
             <div className="form-group">
-              <label className="form-label">ISSUER ACCESS TOKEN</label>
-              <input className="form-input" type="password" autoComplete="off" value={issuerTokenInput} onChange={(e) => setIssuerTokenInput(e.target.value)} placeholder="Paste the token issued when this issuer was registered" />
-            </div>
-
-            {(issuerTokens[selectedIssuerId] || issuerTokenInput) && (
-              <button type="button" className="btn btn-outline" style={{ marginBottom: 12 }} onClick={handleRotateToken}>
-                Rotate issuer access token
-              </button>
-            )}
-
-            <div className="form-group">
               <label className="form-label">HOLDER ID (TARGET STUDENT / PERSON)</label>
               <input
                 type="text"
                 className="form-input"
                 value={holderId}
                 onChange={(e) => setHolderId(e.target.value)}
-                placeholder="Enter the registered holder ID"
+                placeholder="e.g. HOLDER-001"
                 required
               />
             </div>
@@ -346,7 +291,7 @@ export default function IssuerDashboard({ showToast }) {
               />
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading || !selectedIssuerId || !(issuerTokens[selectedIssuerId] || issuerTokenInput)}>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
               <Award size={18} />
               {loading ? 'Signing VC...' : 'Issue Signed Verifiable Credential'}
             </button>

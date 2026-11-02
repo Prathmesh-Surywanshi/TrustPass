@@ -2,20 +2,13 @@ const Gun = require('gun');
 const http = require('http');
 
 const GUN_PORT = process.env.GUN_PORT || 8765;
-const GUN_PEERS = (process.env.GUN_PEERS || '').split(',').map((peer) => peer.trim()).filter(Boolean);
-if (process.env.NODE_ENV === 'production' && GUN_PEERS.length === 0) {
-  throw new Error('Configure GUN_PEERS with at least one peer URL in production.');
-}
-if (process.env.NODE_ENV === 'production' && GUN_PEERS.some((peer) => !peer.startsWith('https://'))) {
-  throw new Error('Production GUN_PEERS must use HTTPS URLs.');
-}
 let gunInstance = null;
 
 try {
   const server = http.createServer().listen(GUN_PORT, () => {
     console.log(`GunDB peer server running on port ${GUN_PORT}`);
   });
-  gunInstance = Gun({ web: server, file: 'radata', peers: GUN_PEERS });
+  gunInstance = Gun({ web: server, file: 'radata' });
 } catch (err) {
   console.log('Using in-memory GunDB fallback:', err.message);
   gunInstance = Gun({ file: 'radata' });
@@ -30,7 +23,7 @@ function getGunData(nodePath, key) {
         resolved = true;
         resolve(null);
       }
-    }, 1500); // allow slower peer and cold-start reads
+    }, 500); // reduced timeout
 
     gunInstance.get(nodePath).get(key).once((data) => {
       if (!resolved) {

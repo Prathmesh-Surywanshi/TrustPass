@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { registerHolderApi, getHolderCredentialsApi, getHoldersApi, deleteCredentialApi, rotateHolderTokenApi } from '../api/apiClient';
+import { registerHolderApi, getHolderCredentialsApi, getHoldersApi, deleteCredentialApi } from '../api/apiClient';
 import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 
 export default function HolderDashboard({ showToast }) {
   const [holderName, setHolderName] = useState('Rahul Sharma');
-  const [holderCustomId, setHolderCustomId] = useState('');
-  const [searchHolderId, setSearchHolderId] = useState('');
+  const [holderCustomId, setHolderCustomId] = useState('HOLDER-001');
+  const [searchHolderId, setSearchHolderId] = useState('HOLDER-001');
   const [credentials, setCredentials] = useState([]);
   const [registeredHolder, setRegisteredHolder] = useState(null);
   const [holdersList, setHoldersList] = useState([]);
@@ -15,15 +15,10 @@ export default function HolderDashboard({ showToast }) {
   const [copiedId, setCopiedId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
-  const [holderTokens, setHolderTokens] = useState(() => {
-    try { return JSON.parse(sessionStorage.getItem('trustpass.holderTokens') || '{}'); } catch { return {}; }
-  });
-  const [holderTokenInput, setHolderTokenInput] = useState('');
-  const [latestHolderToken, setLatestHolderToken] = useState('');
-  const [latestHolderTokenId, setLatestHolderTokenId] = useState('');
 
   useEffect(() => {
     fetchHolders();
+    fetchCredentials('HOLDER-001');
   }, []);
 
   const fetchHolders = async () => {
@@ -37,31 +32,16 @@ export default function HolderDashboard({ showToast }) {
     }
   };
 
-  const rememberHolderToken = (holderId, token) => {
-    const updated = { ...holderTokens, [holderId]: token };
-    setHolderTokens(updated);
-    sessionStorage.setItem('trustpass.holderTokens', JSON.stringify(updated));
-    return updated;
-  };
-
-  const fetchCredentials = async (hId, token = holderTokens[hId] || holderTokenInput) => {
+  const fetchCredentials = async (hId) => {
     if (!hId) return;
-    if (!token) {
-      setCredentials([]);
-      setMsg({ type: 'danger', text: 'A holder access token is required to open this wallet.' });
-      return;
-    }
     setLoading(true);
     try {
-      const res = await getHolderCredentialsApi(hId, token);
+      const res = await getHolderCredentialsApi(hId);
       if (res.success) {
         setCredentials(res.credentials || []);
-        setMsg({ type: '', text: '' });
       }
     } catch (err) {
       console.error(err);
-      setCredentials([]);
-      setMsg({ type: 'danger', text: err.response?.data?.error || 'Could not load this wallet. Check the holder ID and access token.' });
     } finally {
       setLoading(false);
     }
@@ -74,15 +54,11 @@ export default function HolderDashboard({ showToast }) {
     try {
       const res = await registerHolderApi(holderName, holderCustomId);
       if (res.success) {
-        setRegisteredHolder({ ...res.holder, accessToken: res.accessToken });
-        rememberHolderToken(res.holder.holderId, res.accessToken);
-        setLatestHolderToken(res.accessToken);
-        setLatestHolderTokenId(res.holder.holderId);
-        setHolderTokenInput(res.accessToken);
+        setRegisteredHolder(res.holder);
         setSearchHolderId(res.holder.holderId);
         setMsg({ type: 'success', text: `Holder '${res.holder.name}' registered with DID: ${res.holder.holderDID}` });
         fetchHolders();
-        fetchCredentials(res.holder.holderId, res.accessToken);
+        fetchCredentials(res.holder.holderId);
       }
     } catch (err) {
       setMsg({ type: 'danger', text: err.response?.data?.error || err.message });
@@ -105,30 +81,13 @@ export default function HolderDashboard({ showToast }) {
     if (!window.confirm(`Permanently delete credential ${credentialId}? This cannot be undone.`)) return;
     setDeletingId(credentialId);
     try {
-      await deleteCredentialApi(credentialId, searchHolderId, holderTokens[searchHolderId] || holderTokenInput);
+      await deleteCredentialApi(credentialId);
       setCredentials((current) => current.filter((credential) => credential.credentialId !== credentialId));
       if (showToast) showToast('Credential deleted', `${credentialId} was removed from the wallet.`, 'success');
     } catch (err) {
       if (showToast) showToast('Delete failed', err.response?.data?.error || err.message, 'error');
     } finally {
       setDeletingId(null);
-    }
-  };
-
-  const handleRotateToken = async () => {
-    const token = holderTokens[searchHolderId] || holderTokenInput;
-    if (!searchHolderId || !token) return;
-    try {
-      const result = await rotateHolderTokenApi(searchHolderId, token);
-      rememberHolderToken(searchHolderId, result.accessToken);
-      setLatestHolderToken(result.accessToken);
-      setLatestHolderTokenId(searchHolderId);
-      setHolderTokenInput(result.accessToken);
-      if (registeredHolder?.holderId === searchHolderId) setRegisteredHolder({ ...registeredHolder, accessToken: result.accessToken });
-      showToast?.('Access token rotated', 'Copy and save the new token. The old token no longer works.', 'success');
-      fetchCredentials(searchHolderId, result.accessToken);
-    } catch (err) {
-      showToast?.('Token rotation failed', err.response?.data?.error || err.message, 'error');
     }
   };
 
@@ -140,16 +99,6 @@ export default function HolderDashboard({ showToast }) {
           Manage your Decentralized Identifier (DID) and view owned Verifiable Credentials.
         </p>
       </div>
-
-      {latestHolderToken && (
-        <div className="glass-panel" style={{ marginBottom: 20 }}>
-          <strong>Save your new holder access token for {latestHolderTokenId} now</strong>
-          <div className="code-block" style={{ marginTop: 8, wordBreak: 'break-all' }}>{latestHolderToken}</div>
-          <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={() => navigator.clipboard.writeText(latestHolderToken)}>
-            <Copy size={14} /> Copy Access Token
-          </button>
-        </div>
-      )}
 
       {msg.text && (
         <div className={`badge badge-${msg.type}`} style={{ width: '100%', padding: '12px 18px', fontSize: '0.9rem', marginBottom: 24, borderRadius: 12 }}>
@@ -188,7 +137,8 @@ export default function HolderDashboard({ showToast }) {
                 className="form-input"
                 value={holderCustomId}
                 onChange={(e) => setHolderCustomId(e.target.value)}
-                placeholder="Optional; leave blank to generate an ID"
+                placeholder="e.g. HOLDER-001"
+                required
               />
             </div>
 
@@ -221,14 +171,11 @@ export default function HolderDashboard({ showToast }) {
               className="form-select"
               value={searchHolderId}
               onChange={(e) => {
-                const holderId = e.target.value;
-                const token = holderTokens[holderId] || '';
-                setSearchHolderId(holderId);
-                setHolderTokenInput(token);
-                fetchCredentials(holderId, token);
+                setSearchHolderId(e.target.value);
+                fetchCredentials(e.target.value);
               }}
             >
-              <option value="">Select a registered holder</option>
+              <option value="HOLDER-001">HOLDER-001 (Rahul Sharma)</option>
               {holdersList.map((h) => (
                 <option key={h.holderId} value={h.holderId}>
                   {h.holderId} - {h.name}
@@ -245,29 +192,12 @@ export default function HolderDashboard({ showToast }) {
                 className="form-input"
                 value={searchHolderId}
                 onChange={(e) => setSearchHolderId(e.target.value)}
-                placeholder="Enter the registered holder ID"
+                placeholder="HOLDER-001"
               />
               <button className="btn btn-secondary" onClick={() => fetchCredentials(searchHolderId)}>
                 Fetch
               </button>
             </div>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Holder Access Token</label>
-            <input
-              type="password"
-              className="form-input"
-              value={holderTokenInput}
-              onChange={(e) => setHolderTokenInput(e.target.value)}
-              placeholder="Paste the token issued when this holder was registered"
-              autoComplete="off"
-            />
-            {(holderTokens[searchHolderId] || holderTokenInput) && (
-              <button type="button" className="btn btn-outline" style={{ marginTop: 8 }} onClick={handleRotateToken}>
-                Rotate Access Token
-              </button>
-            )}
           </div>
         </div>
       </div>
