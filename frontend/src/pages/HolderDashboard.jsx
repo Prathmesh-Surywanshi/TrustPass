@@ -3,9 +3,9 @@ import { registerHolderApi, getHolderCredentialsApi, getHoldersApi } from '../ap
 import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp } from 'lucide-react';
 
 export default function HolderDashboard({ showToast }) {
-  const [holderName, setHolderName] = useState('Rahul Sharma');
-  const [holderCustomId, setHolderCustomId] = useState('HOLDER-001');
-  const [searchHolderId, setSearchHolderId] = useState('HOLDER-001');
+  const [holderName, setHolderName] = useState('');
+  const [holderCustomId, setHolderCustomId] = useState('');
+  const [searchHolderId, setSearchHolderId] = useState('');
   const [credentials, setCredentials] = useState([]);
   const [registeredHolder, setRegisteredHolder] = useState(null);
   const [holdersList, setHoldersList] = useState([]);
@@ -17,7 +17,6 @@ export default function HolderDashboard({ showToast }) {
 
   useEffect(() => {
     fetchHolders();
-    fetchCredentials('HOLDER-001');
   }, []);
 
   const fetchHolders = async () => {
@@ -32,15 +31,25 @@ export default function HolderDashboard({ showToast }) {
   };
 
   const fetchCredentials = async (hId) => {
-    if (!hId) return;
+    const normalizedHolderId = hId.trim();
+    if (!normalizedHolderId) {
+      setMsg({ type: 'danger', text: 'Enter a Holder ID to look up credentials.' });
+      return;
+    }
+    if (!/^HOLDER-[A-Z0-9]+$/i.test(normalizedHolderId)) {
+      setMsg({ type: 'danger', text: 'Holder ID must use the format HOLDER-XXXXXXXX.' });
+      return;
+    }
     setLoading(true);
+    setMsg({ type: '', text: '' });
     try {
-      const res = await getHolderCredentialsApi(hId);
+      const res = await getHolderCredentialsApi(normalizedHolderId);
       if (res.success) {
         setCredentials(res.credentials || []);
       }
     } catch (err) {
-      console.error(err);
+      setCredentials([]);
+      setMsg({ type: 'danger', text: err.response?.data?.error || err.message || 'Unable to load credentials.' });
     } finally {
       setLoading(false);
     }
@@ -48,10 +57,24 @@ export default function HolderDashboard({ showToast }) {
 
   const handleRegisterHolder = async (e) => {
     e.preventDefault();
+    const normalizedName = holderName.trim();
+    const normalizedHolderId = holderCustomId.trim();
+    if (normalizedName.length < 2) {
+      setMsg({ type: 'danger', text: 'Full name must contain at least 2 characters.' });
+      return;
+    }
+    if (!/^[\p{L}][\p{L}\s.'-]*$/u.test(normalizedName)) {
+      setMsg({ type: 'danger', text: 'Full name can contain letters, spaces, apostrophes, periods, and hyphens only.' });
+      return;
+    }
+    if (!/^HOLDER-[A-Z0-9]+$/i.test(normalizedHolderId)) {
+      setMsg({ type: 'danger', text: 'Holder ID must use the format HOLDER-XXXXXXXX.' });
+      return;
+    }
     setLoading(true);
     setMsg({ type: '', text: '' });
     try {
-      const res = await registerHolderApi(holderName, holderCustomId);
+      const res = await registerHolderApi(normalizedName, normalizedHolderId);
       if (res.success) {
         setRegisteredHolder(res.holder);
         setSearchHolderId(res.holder.holderId);
@@ -91,15 +114,15 @@ export default function HolderDashboard({ showToast }) {
         </div>
       )}
 
-      <div className="grid-2" style={{ marginBottom: 28 }}>
+      <div className="holder-workspace-grid" style={{ marginBottom: 28 }}>
         {/* Panel 1: Register Holder */}
-        <div className="glass-panel">
+        <div className="glass-panel holder-panel holder-register-panel">
           <div className="panel-header">
             <h2 className="panel-title">
               <UserCheck size={22} className="icon" />
               Register Identity
             </h2>
-            <span className="badge badge-info">Holder Identity</span>
+            <span className="holder-step">01</span>
           </div>
 
           <form onSubmit={handleRegisterHolder}>
@@ -134,20 +157,21 @@ export default function HolderDashboard({ showToast }) {
           </form>
 
           {registeredHolder && (
-            <div style={{ marginTop: 20, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-              <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Holder DID:</div>
-              <div className="code-block" style={{ marginTop: 4 }}>{registeredHolder.holderDID}</div>
+            <div className="holder-result">
+              <div className="holder-result-label"><Check size={14} /> Identity created</div>
+              <div className="holder-result-value">{registeredHolder.holderDID}</div>
             </div>
           )}
         </div>
 
         {/* Panel 2: Wallet Query Selector */}
-        <div className="glass-panel">
+        <div className="glass-panel holder-panel holder-lookup-panel">
           <div className="panel-header">
             <h2 className="panel-title">
               <Wallet size={22} className="icon" />
               Lookup Credentials
             </h2>
+            <span className="holder-step">02</span>
           </div>
 
           <div className="form-group">
@@ -160,7 +184,7 @@ export default function HolderDashboard({ showToast }) {
                 fetchCredentials(e.target.value);
               }}
             >
-              <option value="HOLDER-001">HOLDER-001 (Rahul Sharma)</option>
+              <option value="">Select a registered holder</option>
               {holdersList.map((h) => (
                 <option key={h.holderId} value={h.holderId}>
                   {h.holderId} - {h.name}
@@ -179,7 +203,7 @@ export default function HolderDashboard({ showToast }) {
                 onChange={(e) => setSearchHolderId(e.target.value)}
                 placeholder="HOLDER-001"
               />
-              <button className="btn btn-secondary" onClick={() => fetchCredentials(searchHolderId)}>
+              <button type="button" className="btn btn-secondary" onClick={() => fetchCredentials(searchHolderId)}>
                 Fetch
               </button>
             </div>
@@ -188,13 +212,13 @@ export default function HolderDashboard({ showToast }) {
       </div>
 
       {/* Credentials List Section */}
-      <div className="glass-panel">
+      <div className="glass-panel holder-credentials-panel">
         <div className="panel-header">
           <h2 className="panel-title">
             <Shield size={22} />
             Owned Credentials ({credentials.length})
           </h2>
-          <span className="badge badge-success">Secured in GunDB Graph</span>
+          <span className="holder-sync-status"><span /> GunDB synchronized</span>
         </div>
 
         {loading ? (
@@ -208,10 +232,13 @@ export default function HolderDashboard({ showToast }) {
         ) : (
           <div className="card-grid">
             {credentials.map((cred) => (
-              <div key={cred.credentialId} className="cred-card">
+              <div key={cred.credentialId} className={`cred-card cred-card-${cred.status === 'revoked' ? 'revoked' : 'active'}`}>
                 <div className="cred-header">
-                  <span className="cred-id">{cred.credentialId}</span>
-                  <div style={{ display: 'flex', gap: 6 }}>
+                  <div className="cred-identity">
+                    <span className="cred-kicker">Credential ID</span>
+                    <span className="cred-id">{cred.credentialId}</span>
+                  </div>
+                  <div className="cred-statuses">
                     <span className="badge badge-info">{cred.schemaType || 'marksheet'}</span>
                     {cred.status === 'revoked' ? (
                       <span className="badge badge-danger">REVOKED</span>
@@ -221,18 +248,18 @@ export default function HolderDashboard({ showToast }) {
                   </div>
                 </div>
 
-                <div style={{ fontSize: '0.9rem', margin: '8px 0', color: 'var(--text-secondary)' }}>
-                  Issuer: <strong>{cred.issuerId}</strong>
+                <div className="cred-issuer">
+                  <span>Issued by</span><strong>{cred.issuerId}</strong>
                 </div>
 
-                <div style={{ marginBottom: 16 }}>
-                  <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: 4 }}>Payload Summary:</div>
-                  <div style={{ background: '#090d16', padding: '10px 12px', borderRadius: 8, fontSize: '0.85rem' }}>
+                <div className="cred-payload-wrap">
+                  <div className="cred-section-label">Payload summary</div>
+                  <div className="cred-payload">
                     {cred.data && typeof cred.data === 'object' ? (
                       Object.entries(cred.data).map(([key, val]) => (
-                        <div key={key} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0' }}>
-                          <span style={{ color: 'var(--text-muted)' }}>{key}:</span>
-                          <span style={{ fontWeight: 600, color: 'var(--accent-cyan)' }}>{String(val)}</span>
+                        <div key={key} className="cred-payload-row">
+                          <span>{key}</span>
+                          <strong>{String(val)}</strong>
                         </div>
                       ))
                     ) : (
@@ -241,22 +268,22 @@ export default function HolderDashboard({ showToast }) {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button className="btn btn-outline" style={{ flex: 1, padding: '8px 12px', fontSize: '0.85rem' }} onClick={() => copyCredId(cred.credentialId)}>
+                <div className="cred-actions">
+                  <button className="btn btn-outline" onClick={() => copyCredId(cred.credentialId)}>
                     {copiedId === cred.credentialId ? <Check size={14} /> : <Copy size={14} />}
                     {copiedId === cred.credentialId ? 'Copied' : 'Share ID'}
                   </button>
-                  <button className="btn btn-secondary" style={{ padding: '8px 12px', fontSize: '0.85rem' }} onClick={() => toggleExpand(cred.credentialId)}>
+                  <button className="btn btn-secondary cred-expand" aria-label="Toggle credential details" onClick={() => toggleExpand(cred.credentialId)}>
                     {expandedId === cred.credentialId ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>
                 </div>
 
                 {expandedId === cred.credentialId && (
-                  <div style={{ marginTop: 16, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>SHA-256 Hash:</div>
-                    <div className="code-block" style={{ fontSize: '0.75rem', marginBottom: 8, wordBreak: 'break-all' }}>{cred.dataHash}</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Ed25519 Signature:</div>
-                    <div className="code-block" style={{ fontSize: '0.75rem', wordBreak: 'break-all', color: 'var(--accent-emerald)' }}>{cred.signature}</div>
+                  <div className="cred-details">
+                    <div className="cred-section-label">SHA-256 hash</div>
+                    <div className="code-block">{cred.dataHash}</div>
+                    <div className="cred-section-label">Ed25519 signature</div>
+                    <div className="code-block cred-signature">{cred.signature}</div>
                   </div>
                 )}
               </div>

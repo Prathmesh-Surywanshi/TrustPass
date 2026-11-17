@@ -26,7 +26,7 @@ export default function App() {
     <BrowserRouter>
       <div className="app-container">
         <Navbar />
-        <main className="animate-fade-in">
+        <main className="dashboard-main animate-fade-in">
           <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/issuer" element={<IssuerDashboard showToast={showToast} />} />

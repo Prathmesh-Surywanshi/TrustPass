@@ -4,10 +4,10 @@ import { SearchCheck, CheckCircle2, XCircle, ShieldAlert, History, Filter, Spark
 
 export default function VerifierDashboard({ showToast }) {
   const [credentialId, setCredentialId] = useState('');
-  const [verifierName, setVerifierName] = useState('XYZ Tech Corp');
-  const [ruleField, setRuleField] = useState('PCM');
-  const [ruleOperator, setRuleOperator] = useState('>=');
-  const [ruleValue, setRuleValue] = useState('85');
+  const [verifierName, setVerifierName] = useState('');
+  const [ruleField, setRuleField] = useState('');
+  const [ruleOperator, setRuleOperator] = useState('');
+  const [ruleValue, setRuleValue] = useState('');
 
   const [verifyResult, setVerifyResult] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -31,8 +31,38 @@ export default function VerifierDashboard({ showToast }) {
 
   const handleVerify = async (e) => {
     e.preventDefault();
-    if (!credentialId) {
-      setMsg({ type: 'danger', text: 'Please enter a valid Credential ID' });
+    const normalizedCredentialId = credentialId.trim();
+    const normalizedVerifierName = verifierName.trim();
+    const normalizedRuleField = ruleField.trim();
+    const normalizedRuleValue = ruleValue.trim();
+    const supportedOperators = ['>=', '==', '<=', '>', '<', '!='];
+
+    if (!normalizedCredentialId) {
+      setMsg({ type: 'danger', text: 'Credential ID is required.' });
+      return;
+    }
+    if (!/^CRED-[A-Z0-9]+$/i.test(normalizedCredentialId)) {
+      setMsg({ type: 'danger', text: 'Credential ID must use the format CRED-XXXXXXXX.' });
+      return;
+    }
+    if (!normalizedVerifierName) {
+      setMsg({ type: 'danger', text: 'Verifier name or organization is required.' });
+      return;
+    }
+    if (normalizedVerifierName.length < 2) {
+      setMsg({ type: 'danger', text: 'Verifier name must contain at least 2 characters.' });
+      return;
+    }
+    if (!normalizedRuleField) {
+      setMsg({ type: 'danger', text: 'Rule field is required, for example PCM or CGPA.' });
+      return;
+    }
+    if (!supportedOperators.includes(ruleOperator)) {
+      setMsg({ type: 'danger', text: 'Select a valid rule operator.' });
+      return;
+    }
+    if (!normalizedRuleValue) {
+      setMsg({ type: 'danger', text: 'Rule threshold is required.' });
       return;
     }
 
@@ -42,11 +72,11 @@ export default function VerifierDashboard({ showToast }) {
 
     try {
       const res = await verifyCredentialApi({
-        credentialId,
-        verifierName,
-        ruleField,
+        credentialId: normalizedCredentialId,
+        verifierName: normalizedVerifierName,
+        ruleField: normalizedRuleField,
         ruleOperator,
-        ruleValue,
+        ruleValue: normalizedRuleValue,
       });
 
       if (res.success) {
@@ -136,12 +166,14 @@ export default function VerifierDashboard({ showToast }) {
                     value={ruleField}
                     onChange={(e) => setRuleField(e.target.value)}
                     placeholder="Field (e.g. PCM)"
+                    required
                   />
                   <select
                     className="form-select"
                     value={ruleOperator}
                     onChange={(e) => setRuleOperator(e.target.value)}
                   >
+                    <option value="">Select operator</option>
                     <option value=">=">&gt;=</option>
                     <option value="==">==</option>
                     <option value="<=">&lt;=</option>
@@ -155,6 +187,7 @@ export default function VerifierDashboard({ showToast }) {
                     value={ruleValue}
                     onChange={(e) => setRuleValue(e.target.value)}
                     placeholder="Value (e.g. 85)"
+                    required
                   />
                 </div>
               </div>

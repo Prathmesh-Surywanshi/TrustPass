@@ -85,14 +85,14 @@ export default function IssuerDirectoryPage() {
           </button>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, background: 'rgba(15,23,42,0.8)', border: '1px solid var(--border-color)', borderRadius: 'var(--radius-md)', padding: '10px 16px', marginBottom: 24 }}>
+        <div className="directory-search">
           <Search size={18} color="var(--text-muted)" />
           <input
+            className="directory-search-input"
             type="text"
             placeholder="Search by name, ID, or DID..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            style={{ background: 'transparent', border: 'none', outline: 'none', color: 'var(--text-primary)', width: '100%', fontSize: '0.95rem' }}
           />
         </div>
 

@@ -1,145 +1,200 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Building2, UserCheck, SearchCheck, BookOpen, History, ShieldCheck, ArrowRight, FlaskConical } from 'lucide-react';
+import { getHolderCredentialsApi, getHoldersApi, getIssuersApi, getTransactionsApi } from '../api/apiClient';
+import {
+  ArrowUpRight, ArrowRight, Award, Building2, CheckCircle2, FileCheck2,
+  FlaskConical, History, ShieldCheck, UserCheck, SearchCheck, Activity,
+  Database, LockKeyhole
+} from 'lucide-react';
+
+const portals = [
+  {
+    title: 'Issuer Portal',
+    subtitle: 'Credential authority',
+    description: 'Register issuers, generate DID identities, and sign verifiable credentials.',
+    path: '/issuer',
+    icon: Building2,
+    tone: 'blue',
+    action: 'Issue credentials'
+  },
+  {
+    title: 'Holder Wallet',
+    subtitle: 'Digital identity',
+    description: 'Manage holder identity and securely share owned credentials.',
+    path: '/holder',
+    icon: UserCheck,
+    tone: 'purple',
+    action: 'Open wallet'
+  },
+  {
+    title: 'Verifier Engine',
+    subtitle: 'Instant verification',
+    description: 'Verify signatures, integrity, and eligibility rules in milliseconds.',
+    path: '/verifier',
+    icon: SearchCheck,
+    tone: 'green',
+    action: 'Verify credential'
+  }
+];
+
+const utilities = [
+  { title: 'Issuer Directory', description: 'Browse trusted credential authorities.', path: '/directory', icon: Building2, tone: 'lavender' },
+  { title: 'Audit Ledger', description: 'Review every verification transaction.', path: '/audit', icon: History, tone: 'orange' },
+  { title: 'Demo Test Lab', description: 'Run tamper and erasure checks.', path: '/demo-test', icon: FlaskConical, tone: 'peach' }
+];
 
 export default function LandingPage() {
   const navigate = useNavigate();
+  const [overview, setOverview] = useState({
+    issuers: 0,
+    credentials: 0,
+    transactions: [],
+    loading: true,
+    error: ''
+  });
 
-  const topRoles = [
-    {
-      title: 'Issuer Portal',
-      subtitle: 'For Universities & Colleges',
-      description: 'Register as a credential authority. Generate Ed25519 keypairs, create did:key identities, and issue cryptographically signed Verifiable Credentials to students.',
-      icon: <Building2 size={28} />,
-      path: '/issuer',
-      color: 'var(--accent-cyan)',
-      badge: 'Issue & Sign VCs'
-    },
-    {
-      title: 'Holder Wallet',
-      subtitle: 'For Students & Individuals',
-      description: 'Register your self-sovereign identity and access your personal credential wallet. View all issued VCs and securely share credential IDs with verifiers.',
-      icon: <UserCheck size={28} />,
-      path: '/holder',
-      color: 'var(--accent-purple)',
-      badge: 'Digital Wallet'
-    },
-    {
-      title: 'Verifier Engine',
-      subtitle: 'For Employers & Companies',
-      description: 'Cryptographically verify any credential in milliseconds. Apply custom business rules (e.g. PCM ≥ 85), inspect signature & hash integrity, and log all checks.',
-      icon: <SearchCheck size={28} />,
-      path: '/verifier',
-      color: 'var(--accent-emerald)',
-      badge: 'Verify Instantly'
-    },
-  ];
+  useEffect(() => {
+    let active = true;
+    const loadOverview = async () => {
+      try {
+        const [issuerResponse, holderResponse, transactionResponse] = await Promise.all([
+          getIssuersApi(),
+          getHoldersApi(),
+          getTransactionsApi('all')
+        ]);
+        const holders = holderResponse.holders || [];
+        const credentialResponses = await Promise.all(
+          holders.map((holder) => getHolderCredentialsApi(holder.holderId))
+        );
+        const credentials = credentialResponses.flatMap((response) => response.credentials || []);
+        if (active) {
+          setOverview({
+            issuers: issuerResponse.issuers?.length || 0,
+            credentials: credentials.filter((credential) => credential.status !== 'revoked').length,
+            transactions: transactionResponse.transactions || [],
+            loading: false,
+            error: ''
+          });
+        }
+      } catch (error) {
+        console.error('Failed to load overview metrics:', error);
+        if (active) setOverview((current) => ({ ...current, loading: false, error: 'Live metrics are currently unavailable.' }));
+      }
+    };
+    loadOverview();
+    return () => { active = false; };
+  }, []);
 
-  const bottomRoles = [
-    {
-      title: 'Issuer Directory',
-      subtitle: 'Public Registry',
-      description: 'Browse all registered credentialing authorities and their did:key decentralized identifiers — publicly verifiable without any central database.',
-      icon: <BookOpen size={28} />,
-      path: '/directory',
-      color: '#a855f7',
-      badge: 'Public Registry'
-    },
-    {
-      title: 'Audit Ledger',
-      subtitle: 'Transparency Trail',
-      description: 'View the global audit log of every verification transaction — pass or fail — stored permanently on the GunDB P2P network for full accountability.',
-      icon: <History size={28} />,
-      path: '/audit',
-      color: 'var(--accent-amber)',
-      badge: 'Audit Trail'
-    },
-    {
-      title: 'Demo Test Lab',
-      subtitle: 'Pre-Demo Checklist',
-      description: 'Run tamper detection (Part B), GDPR credential erasure, and edge case tests before your review. The single most important tool before demo day.',
-      icon: <FlaskConical size={28} />,
-      path: '/demo-test',
-      color: '#f97316',
-      badge: 'Test All Parts'
-    },
-  ];
+  const activity = useMemo(() => {
+    const days = Array.from({ length: 7 }, (_, index) => {
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - (6 - index));
+      return date;
+    });
+    const counts = days.map((day) => overview.transactions.filter((transaction) => {
+      const checkedAt = new Date(transaction.checkedAt);
+      return checkedAt >= day && checkedAt < new Date(day.getTime() + 86400000);
+    }).length);
+    return { counts, max: Math.max(...counts, 1), labels: days.map((day) => day.toLocaleDateString(undefined, { weekday: 'short' })) };
+  }, [overview.transactions]);
 
-  const RoleCard = ({ role }) => (
-    <div
-      className="glass-panel"
-      style={{ cursor: 'pointer', transition: 'all 0.3s ease', position: 'relative', overflow: 'hidden' }}
-      onClick={() => navigate(role.path)}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.borderColor = role.color;
-        e.currentTarget.style.transform = 'translateY(-4px)';
-        e.currentTarget.style.boxShadow = `0 20px 40px rgba(0,0,0,0.4), 0 0 20px ${role.color}33`;
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.borderColor = 'var(--border-color)';
-        e.currentTarget.style.transform = 'translateY(0)';
-        e.currentTarget.style.boxShadow = 'var(--shadow-main)';
-      }}
-    >
-      <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 3, background: `linear-gradient(90deg, ${role.color}, transparent)` }} />
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
-        <div style={{ width: 52, height: 52, borderRadius: 14, background: `${role.color}22`, border: `1px solid ${role.color}44`, display: 'flex', alignItems: 'center', justifyContent: 'center', color: role.color }}>
-          {role.icon}
-        </div>
-        <span className="badge badge-info" style={{ borderColor: `${role.color}44`, color: role.color, background: `${role.color}15`, fontSize: '0.72rem' }}>
-          {role.badge}
-        </span>
-      </div>
-      <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: 6 }}>{role.subtitle}</div>
-      <h2 style={{ fontSize: '1.3rem', fontWeight: 700, marginBottom: 10 }}>{role.title}</h2>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '0.88rem', lineHeight: 1.7, marginBottom: 16 }}>{role.description}</p>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: role.color, fontWeight: 600, fontSize: '0.9rem' }}>
-        Enter Portal <ArrowRight size={16} />
-      </div>
-    </div>
-  );
+  const todayCount = overview.transactions.filter((transaction) => {
+    const checkedAt = new Date(transaction.checkedAt);
+    const today = new Date();
+    return checkedAt.toDateString() === today.toDateString();
+  }).length;
+  const validCount = overview.transactions.filter((transaction) => transaction.signatureValid && !transaction.tampered).length;
+  const health = overview.transactions.length ? Math.round((validCount / overview.transactions.length) * 100) : null;
 
   return (
-    <div style={{ maxWidth: 1100, margin: '0 auto', padding: '32px 0 64px' }}>
-      {/* Hero */}
-      <div style={{ textAlign: 'center', marginBottom: 56 }} className="animate-fade-in">
-        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: 24 }}>
-          <div className="brand-icon" style={{ width: 80, height: 80, borderRadius: 24, boxShadow: '0 0 40px rgba(56,189,248,0.4)' }}>
-            <ShieldCheck size={44} color="#ffffff" />
+    <div className="overview-page">
+      <header className="overview-header">
+        <div>
+          <div className="eyebrow"><Activity size={14} /> TrustPass network overview</div>
+          <h1>Good morning, <span>Admin</span></h1>
+          <p>Monitor your credential ecosystem and choose a workspace to continue.</p>
+        </div>
+        <button className="btn btn-primary overview-action" onClick={() => navigate('/issuer')}>
+          <Award size={17} /> Create credential <ArrowUpRight size={16} />
+        </button>
+      </header>
+
+      <section className="overview-stats">
+        <div className="stat-widget stat-widget-gradient">
+          <div className="widget-icon"><ShieldCheck size={19} /></div>
+          <div className="widget-label">Network health</div>
+          <strong>{overview.loading ? '—' : health === null ? '—' : `${health}%`}</strong>
+          <div className="widget-foot"><span className="trend-up">Live</span> from audit ledger</div>
+          <div className="mini-line-chart"><i /><i /><i /><i /><i /><i /><i /></div>
+        </div>
+        <div className="stat-widget">
+          <div className="widget-top"><div className="widget-icon icon-blue"><Building2 size={18} /></div><span className="widget-menu">•••</span></div>
+          <div className="widget-label">Registered issuers</div>
+          <strong>{overview.loading ? '—' : overview.issuers}</strong>
+          <div className="widget-foot"><span className="trend-up">Live</span> registered authorities</div>
+        </div>
+        <div className="stat-widget">
+          <div className="widget-top"><div className="widget-icon icon-purple"><FileCheck2 size={18} /></div><span className="widget-menu">•••</span></div>
+          <div className="widget-label">Active credentials</div>
+          <strong>{overview.loading ? '—' : overview.credentials}</strong>
+          <div className="widget-foot"><span className="trend-up">Live</span> active credentials</div>
+        </div>
+        <div className="stat-widget">
+          <div className="widget-top"><div className="widget-icon icon-peach"><CheckCircle2 size={18} /></div><span className="widget-menu">•••</span></div>
+          <div className="widget-label">Verified today</div>
+          <strong>{overview.loading ? '—' : todayCount}</strong>
+          <div className="widget-foot"><span className="trend-up">Live</span> checked today</div>
+        </div>
+      </section>
+
+      <section className="overview-grid">
+        <div className="overview-panel activity-panel">
+          <div className="panel-heading">
+            <div><h2>Verification activity</h2><p>Credential checks across the TrustPass network</p></div>
+            <button className="btn btn-secondary" onClick={() => navigate('/audit')}>View ledger <ArrowRight size={14} /></button>
+          </div>
+          <div className="activity-summary"><strong>{overview.loading ? '—' : overview.transactions.length}</strong><span><b>All recorded</b> verification transactions</span></div>
+          <div className="activity-chart">
+            <div className="chart-y"><span>{activity.max}</span><span>{Math.ceil(activity.max / 2)}</span><span>0</span></div>
+            <div className="chart-area">
+              <div className="chart-grid-lines"><i /><i /><i /><i /></div>
+              <div className="chart-bars" aria-label="Verification activity for the last seven days">
+                {activity.counts.map((count, index) => <div className="chart-bar-group" key={activity.labels[index]}><div className="chart-bar" style={{ height: `${Math.max((count / activity.max) * 100, count ? 8 : 2)}%` }} title={`${count} verification${count === 1 ? '' : 's'}`} /><span>{activity.labels[index]}</span></div>)}
+              </div>
+            </div>
           </div>
         </div>
-        <h1 style={{ fontSize: '3rem', fontWeight: 800, marginBottom: 16, letterSpacing: '-1px' }}>
-          Welcome to <span className="brand-title">TrustPass</span>
-        </h1>
-        <p style={{ fontSize: '1.15rem', color: 'var(--text-secondary)', maxWidth: 640, margin: '0 auto 24px', lineHeight: 1.7 }}>
-          A decentralized, zero-blockchain credential verification engine powered by <strong style={{ color: 'var(--text-primary)' }}>Ed25519 cryptography</strong>, <strong style={{ color: 'var(--text-primary)' }}>did:key identity</strong>, and <strong style={{ color: 'var(--text-primary)' }}>GunDB P2P storage</strong>.
-        </p>
-        <div style={{ display: 'flex', justifyContent: 'center', gap: 16, flexWrap: 'wrap' }}>
-          <span className="badge badge-success">⚡ Sub-10ms Verification</span>
-          <span className="badge badge-info">🔐 Ed25519 Signatures</span>
-          <span className="badge badge-warning">🌐 GunDB P2P Network</span>
-          <span className="badge badge-success">✅ Zero Gas Fees</span>
+
+        <div className="overview-panel security-panel">
+          <div className="panel-heading"><div><h2>Network security</h2><p>Cryptographic integrity status</p></div><span className="live-dot">Live</span></div>
+          <div className="security-ring" style={{ background: `radial-gradient(circle at center, var(--bg-card) 58%, transparent 59%), conic-gradient(#4bc799 0 ${health || 0}%, #c9f0df ${health || 0}% 100%)` }}><div><strong>{health === null ? '—' : `${health}%`}</strong><span>{health === null ? 'No data' : 'Secure'}</span></div></div>
+          <div className="security-list">
+            <div><LockKeyhole size={16} /><span>Ed25519 signatures</span><b>Active</b></div>
+            <div><Database size={16} /><span>GunDB peer storage</span><b>Connected</b></div>
+            <div><ShieldCheck size={16} /><span>Data integrity checks</span><b>Verified</b></div>
+          </div>
+          {overview.error && <p className="overview-error">{overview.error}</p>}
         </div>
-      </div>
+      </section>
 
-      {/* Select Your Role */}
-      <div style={{ textAlign: 'center', marginBottom: 24 }}>
-        <h2 style={{ fontSize: '1.1rem', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '1px' }}>
-          — Select Your Role —
-        </h2>
-      </div>
+      <div className="section-title"><div><h2>Workspaces</h2><p>Access the tools that power your credential lifecycle.</p></div></div>
+      <section className="portal-grid">
+        {portals.map(({ title, subtitle, description, path, icon: Icon, tone, action }) => (
+          <button key={path} className={`portal-widget portal-${tone}`} onClick={() => navigate(path)}>
+            <div className="portal-top"><div className="portal-icon"><Icon size={22} /></div><span><ArrowUpRight size={17} /></span></div>
+            <small>{subtitle}</small><h3>{title}</h3><p>{description}</p><strong>{action} <ArrowRight size={14} /></strong>
+          </button>
+        ))}
+      </section>
 
-      {/* Top row: 3 primary roles */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 20, marginBottom: 20 }}>
-        {topRoles.map((role) => <RoleCard key={role.path} role={role} />)}
-      </div>
-
-      {/* Bottom row: 2 utility portals */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 20 }}>
-        {bottomRoles.map((role) => <RoleCard key={role.path} role={role} />)}
-      </div>
+      <section className="utility-grid">
+        {utilities.map(({ title, description, path, icon: Icon, tone }) => (
+          <button key={path} className={`utility-widget utility-${tone}`} onClick={() => navigate(path)}>
+            <div className="utility-icon"><Icon size={20} /></div><div><h3>{title}</h3><p>{description}</p></div><ArrowRight size={17} />
+          </button>
+        ))}
+      </section>
     </div>
   );
 }
-
-

@@ -1,21 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { registerIssuerApi, issueCredentialApi, getIssuersApi, revokeCredentialApi } from '../api/apiClient';
-import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert } from 'lucide-react';
+import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert, Plus, Trash2 } from 'lucide-react';
 
 export default function IssuerDashboard({ showToast }) {
   // Issuer Registration State
-  const [issuerName, setIssuerName] = useState('ABC College');
-  const [issuerCustomId, setIssuerCustomId] = useState('ISSUER-001');
+  const [issuerName, setIssuerName] = useState('');
+  const [issuerCustomId, setIssuerCustomId] = useState('');
   const [registeredIssuer, setRegisteredIssuer] = useState(null);
   const [issuersList, setIssuersList] = useState([]);
 
   // Issue Credential State
-  const [selectedIssuerId, setSelectedIssuerId] = useState('ISSUER-001');
-  const [holderId, setHolderId] = useState('HOLDER-001');
-  const [schemaType, setSchemaType] = useState('marksheet');
-  const [dataJson, setDataJson] = useState(
-    JSON.stringify({ name: 'Rahul Sharma', PCM: 89, rollNo: '2026-CS-101', issuedAt: '2026-08-11' }, null, 2)
-  );
+  const [selectedIssuerId, setSelectedIssuerId] = useState('');
+  const [holderId, setHolderId] = useState('');
+  const [schemaType, setSchemaType] = useState('');
+  const [payloadFields, setPayloadFields] = useState([
+    { id: 1, name: 'name', value: 'Demo' },
+  ]);
 
   // Revoke State
   const [revokeCredId, setRevokeCredId] = useState('');
@@ -44,9 +44,23 @@ export default function IssuerDashboard({ showToast }) {
 
   const handleRegisterIssuer = async (e) => {
     e.preventDefault();
+    const normalizedName = issuerName.trim();
+    const normalizedCustomId = issuerCustomId.trim();
+    if (normalizedName.length < 2) {
+      showToast('Validation Error', 'Issuer name must contain at least 2 characters.', 'error');
+      return;
+    }
+    if (!/^[\p{L}][\p{L}\s&.'()_-]*$/u.test(normalizedName)) {
+      showToast('Validation Error', 'Issuer name contains unsupported characters.', 'error');
+      return;
+    }
+    if (normalizedCustomId && !/^ISSUER-[A-Z0-9]+$/i.test(normalizedCustomId)) {
+      showToast('Validation Error', 'Issuer ID must use the format ISSUER-XXXXXXXX.', 'error');
+      return;
+    }
     setLoading(true);
     try {
-      const res = await registerIssuerApi(issuerName, issuerCustomId);
+      const res = await registerIssuerApi(normalizedName, normalizedCustomId);
       if (res.success) {
         setRegisteredIssuer(res.issuer);
         setSelectedIssuerId(res.issuer.issuerId);
@@ -62,18 +76,42 @@ export default function IssuerDashboard({ showToast }) {
 
   const handleIssueCredential = async (e) => {
     e.preventDefault();
+    const normalizedHolderId = holderId.trim();
+    if (!selectedIssuerId) {
+      showToast('Validation Error', 'Select a registered issuer before issuing a credential.', 'error');
+      return;
+    }
+    if (!/^HOLDER-[A-Z0-9]+$/i.test(normalizedHolderId)) {
+      showToast('Validation Error', 'Holder ID must use the format HOLDER-XXXXXXXX.', 'error');
+      return;
+    }
+    if (!schemaType) {
+      showToast('Validation Error', 'Select a credential schema type.', 'error');
+      return;
+    }
     setLoading(true);
     try {
-      let parsedPayload;
-      try {
-        parsedPayload = JSON.parse(dataJson);
-      } catch (jsonErr) {
-        throw new Error('Invalid JSON format in Credential Data field');
+      const parsedPayload = {};
+      for (const field of payloadFields) {
+        const name = field.name.trim();
+        if (!name) {
+          throw new Error('Every data row needs a field name');
+        }
+        if (Object.prototype.hasOwnProperty.call(parsedPayload, name)) {
+          throw new Error(`Duplicate field name: ${name}`);
+        }
+        if (!field.value.trim()) {
+          throw new Error(`Value is required for field: ${name}`);
+        }
+        parsedPayload[name] = convertFieldValue(field.value);
+      }
+      if (Object.keys(parsedPayload).length === 0) {
+        throw new Error('Add at least one credential data field');
       }
 
       const res = await issueCredentialApi({
         issuerId: selectedIssuerId,
-        holderId,
+        holderId: normalizedHolderId,
         schemaType,
         data: parsedPayload,
       });
@@ -89,14 +127,64 @@ export default function IssuerDashboard({ showToast }) {
     }
   };
 
+  const convertFieldValue = (value) => {
+    const trimmedValue = value.trim();
+    if (trimmedValue === '') return '';
+    if (trimmedValue === 'true') return true;
+    if (trimmedValue === 'false') return false;
+    if (/^-?\d+(\.\d+)?$/.test(trimmedValue)) return Number(trimmedValue);
+    if ((trimmedValue.startsWith('{') && trimmedValue.endsWith('}')) || (trimmedValue.startsWith('[') && trimmedValue.endsWith(']'))) {
+      try {
+        return JSON.parse(trimmedValue);
+      } catch {
+        return trimmedValue;
+      }
+    }
+    return trimmedValue;
+  };
+
+  const updatePayloadField = (id, property, value) => {
+    setPayloadFields((fields) => fields.map((field) => (
+      field.id === id ? { ...field, [property]: value } : field
+    )));
+  };
+
+  const addPayloadField = () => {
+    setPayloadFields((fields) => [...fields, { id: Date.now(), name: '', value: '' }]);
+  };
+
+  const removePayloadField = (id) => {
+    setPayloadFields((fields) => fields.filter((field) => field.id !== id));
+  };
+
+  const setPayloadFromObject = (payload) => {
+    setPayloadFields(Object.entries(payload).map(([name, value], index) => ({
+      id: Date.now() + index,
+      name,
+      value: typeof value === 'string' ? value : JSON.stringify(value)
+    })));
+  };
+
   const handleRevokeCredential = async (e) => {
     e.preventDefault();
-    if (!revokeCredId) return;
+    const normalizedCredentialId = revokeCredId.trim();
+    if (!normalizedCredentialId) {
+      showToast('Validation Error', 'Enter a credential ID to revoke.', 'error');
+      return;
+    }
+    if (!/^CRED-[A-Z0-9]+$/i.test(normalizedCredentialId)) {
+      showToast('Validation Error', 'Credential ID must use the format CRED-XXXXXXXX.', 'error');
+      return;
+    }
+    if (!selectedIssuerId) {
+      showToast('Validation Error', 'Select the issuer responsible for this credential.', 'error');
+      return;
+    }
     setLoading(true);
     try {
-      const res = await revokeCredentialApi(revokeCredId, selectedIssuerId);
+      const res = await revokeCredentialApi(normalizedCredentialId, selectedIssuerId);
       if (res.success) {
-        showToast('Revoked', `Credential ${revokeCredId} has been REVOKED.`, 'warning');
+        showToast('Revoked', `Credential ${normalizedCredentialId} has been REVOKED.`, 'warning');
         setRevokeCredId('');
       }
     } catch (err) {
@@ -110,16 +198,16 @@ export default function IssuerDashboard({ showToast }) {
   const loadSample = (type) => {
     if (type === 'marksheet_pass') {
       setSchemaType('marksheet');
-      setDataJson(JSON.stringify({ name: 'Rahul Sharma', PCM: 89, rollNo: '2026-CS-101', board: 'CBSE' }, null, 2));
+      setPayloadFromObject({ name: 'Rahul Sharma', PCM: 89, rollNo: '2026-CS-101', board: 'CBSE' });
     } else if (type === 'marksheet_fail') {
       setSchemaType('marksheet');
-      setDataJson(JSON.stringify({ name: 'Priya Verma', PCM: 78, rollNo: '2026-CS-102', board: 'ICSE' }, null, 2));
+      setPayloadFromObject({ name: 'Priya Verma', PCM: 78, rollNo: '2026-CS-102', board: 'ICSE' });
     } else if (type === 'degree') {
       setSchemaType('degree');
-      setDataJson(JSON.stringify({ degreeName: 'B.Tech Computer Science', year: 2026, CGPA: 8.9, university: 'SPPU' }, null, 2));
+      setPayloadFromObject({ degreeName: 'B.Tech Computer Science', year: 2026, CGPA: 8.9, university: 'SPPU' });
     } else if (type === 'work_experience') {
       setSchemaType('work_experience');
-      setDataJson(JSON.stringify({ name: 'Amit Desai', yearsExperience: 3, company: 'TCS', role: 'Software Engineer', joinYear: 2023 }, null, 2));
+      setPayloadFromObject({ name: 'Amit Desai', yearsExperience: 3, company: 'TCS', role: 'Software Engineer', joinYear: 2023 });
     }
   };
 
@@ -245,9 +333,10 @@ export default function IssuerDashboard({ showToast }) {
                 className="form-select"
                 value={selectedIssuerId}
                 onChange={(e) => setSelectedIssuerId(e.target.value)}
+                required
               >
                 {issuersList.length === 0 ? (
-                  <option value="ISSUER-001">ISSUER-001 - ABC College</option>
+                  <option value="">Select a registered issuer</option>
                 ) : (
                   issuersList.map((iss) => (
                     <option key={iss.issuerId} value={iss.issuerId}>
@@ -272,7 +361,8 @@ export default function IssuerDashboard({ showToast }) {
 
             <div className="form-group">
               <label className="form-label">SCHEMA TYPE</label>
-              <select className="form-select" value={schemaType} onChange={(e) => setSchemaType(e.target.value)}>
+              <select className="form-select" value={schemaType} onChange={(e) => setSchemaType(e.target.value)} required>
+                <option value="">Select a schema type</option>
                 <option value="marksheet">Student Marksheet</option>
                 <option value="degree">Degree Certificate</option>
                 <option value="work_experience">Work Experience</option>
@@ -280,15 +370,56 @@ export default function IssuerDashboard({ showToast }) {
               </select>
             </div>
 
-            <div className="form-group">
-              <label className="form-label">CREDENTIAL PAYLOAD (JSON DATA)</label>
-              <textarea
-                rows={5}
-                className="form-textarea"
-                value={dataJson}
-                onChange={(e) => setDataJson(e.target.value)}
-                required
-              />
+            <div className="form-group payload-builder">
+              <div className="payload-builder-header">
+                <div>
+                  <label className="form-label">CREDENTIAL DATA</label>
+                  <p className="payload-help">Add simple fields. TrustPass converts them to JSON automatically.</p>
+                </div>
+                <button type="button" className="btn btn-secondary payload-add-button" onClick={addPayloadField}>
+                  <Plus size={15} /> New data
+                </button>
+              </div>
+              <div className="payload-fields">
+                {payloadFields.map((field, index) => (
+                  <div className="payload-field-row" key={field.id}>
+                    <span className="payload-row-number">{index + 1}</span>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={field.name}
+                      onChange={(e) => updatePayloadField(field.id, 'name', e.target.value)}
+                      placeholder="Field name (e.g. name)"
+                      aria-label={`Data field ${index + 1} name`}
+                      required
+                    />
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={field.value}
+                      onChange={(e) => updatePayloadField(field.id, 'value', e.target.value)}
+                      placeholder="Value"
+                      aria-label={`Data field ${index + 1} value`}
+                    />
+                    <button
+                      type="button"
+                      className="payload-remove-button"
+                      onClick={() => removePayloadField(field.id)}
+                      disabled={payloadFields.length === 1}
+                      aria-label={`Remove data field ${index + 1}`}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <div className="payload-preview">
+                <div className="payload-preview-heading">Generated data preview <span>JSON</span></div>
+                <pre>{JSON.stringify(payloadFields.reduce((result, field) => {
+                  if (field.name.trim()) result[field.name.trim()] = convertFieldValue(field.value);
+                  return result;
+                }, {}), null, 2)}</pre>
+              </div>
             </div>
 
             <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
