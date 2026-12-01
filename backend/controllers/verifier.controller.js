@@ -3,6 +3,42 @@ const { hashData } = require('../crypto/hash');
 const { verifySignature } = require('../crypto/sign');
 const { v4: uuidv4 } = require('uuid');
 
+async function getCredentialFields(req, res) {
+  try {
+    const credentialId = String(req.params.credentialId || '').trim();
+    if (!/^CRED-[A-Z0-9]+$/i.test(credentialId)) {
+      return res.status(400).json({ success: false, error: 'A valid credential ID is required.' });
+    }
+
+    const credential = await getGunData('credentials', credentialId);
+    if (!credential) {
+      return res.status(404).json({ success: false, error: `Credential '${credentialId}' was not found.` });
+    }
+
+    let payload = credential.data;
+    if (typeof payload === 'string') {
+      try {
+        payload = JSON.parse(payload);
+      } catch {
+        return res.status(422).json({ success: false, error: 'Credential payload is not a valid object.' });
+      }
+    }
+
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+      return res.status(422).json({ success: false, error: 'Credential payload does not contain selectable fields.' });
+    }
+
+    return res.json({
+      success: true,
+      credentialId,
+      fields: Object.keys(payload),
+    });
+  } catch (err) {
+    console.error('Error fetching credential fields:', err);
+    return res.status(500).json({ success: false, error: err.message });
+  }
+}
+
 async function verifyCredential(req, res) {
   try {
     const { credentialId, verifierName, ruleField, ruleOperator, ruleValue } = req.body;
@@ -155,4 +191,4 @@ async function getTransactions(req, res) {
   }
 }
 
-module.exports = { verifyCredential, getTransactions };
+module.exports = { verifyCredential, getTransactions, getCredentialFields };

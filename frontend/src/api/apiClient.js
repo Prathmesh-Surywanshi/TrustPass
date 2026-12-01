@@ -54,6 +54,11 @@ export const verifyCredentialApi = async (payload) => {
   return res.data;
 };
 
+export const getCredentialFieldsApi = async (credentialId) => {
+  const res = await axios.get(`${API_BASE}/verifier/credentials/${encodeURIComponent(credentialId)}/fields`);
+  return res.data;
+};
+
 export const getTransactionsApi = async (credentialId = 'all') => {
   const res = await axios.get(`${API_BASE}/verifier/transactions/${credentialId}`);
   return res.data;

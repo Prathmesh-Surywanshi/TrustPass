@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { verifyCredentialApi, getTransactionsApi } from '../api/apiClient';
+import { verifyCredentialApi, getTransactionsApi, getCredentialFieldsApi } from '../api/apiClient';
 import { SearchCheck, CheckCircle2, XCircle, ShieldAlert, History, Filter, Sparkles } from 'lucide-react';
 
 export default function VerifierDashboard({ showToast }) {
@@ -8,6 +8,9 @@ export default function VerifierDashboard({ showToast }) {
   const [ruleField, setRuleField] = useState('');
   const [ruleOperator, setRuleOperator] = useState('');
   const [ruleValue, setRuleValue] = useState('');
+  const [credentialFields, setCredentialFields] = useState([]);
+  const [fieldsLoading, setFieldsLoading] = useState(false);
+  const [fieldsError, setFieldsError] = useState('');
 
   const [verifyResult, setVerifyResult] = useState(null);
   const [transactions, setTransactions] = useState([]);
@@ -17,6 +20,50 @@ export default function VerifierDashboard({ showToast }) {
   useEffect(() => {
     fetchTransactions();
   }, []);
+
+  useEffect(() => {
+    const normalizedCredentialId = credentialId.trim();
+    setCredentialFields([]);
+    setRuleField('');
+    setRuleOperator('');
+    setRuleValue('');
+    setFieldsError('');
+    setFieldsLoading(false);
+
+    if (!normalizedCredentialId) {
+      setFieldsLoading(false);
+      return undefined;
+    }
+
+    if (!/^CRED-[A-Z0-9]+$/i.test(normalizedCredentialId)) {
+      setFieldsLoading(false);
+      return undefined;
+    }
+
+    let active = true;
+    const timeoutId = setTimeout(async () => {
+      setFieldsLoading(true);
+      try {
+        const response = await getCredentialFieldsApi(normalizedCredentialId);
+        if (active) {
+          setCredentialFields(response.fields || []);
+          if (!response.fields?.length) setFieldsError('This credential has no selectable data fields.');
+        }
+      } catch (error) {
+        if (active) {
+          setCredentialFields([]);
+          setFieldsError(error.response?.data?.error || 'Could not load fields for this credential ID.');
+        }
+      } finally {
+        if (active) setFieldsLoading(false);
+      }
+    }, 350);
+
+    return () => {
+      active = false;
+      clearTimeout(timeoutId);
+    };
+  }, [credentialId]);
 
   const fetchTransactions = async (cId = 'all') => {
     try {
@@ -57,6 +104,10 @@ export default function VerifierDashboard({ showToast }) {
       setMsg({ type: 'danger', text: 'Rule field is required, for example PCM or CGPA.' });
       return;
     }
+    if (!credentialFields.includes(normalizedRuleField)) {
+      setMsg({ type: 'danger', text: 'Select a field from the loaded credential fields.' });
+      return;
+    }
     if (!supportedOperators.includes(ruleOperator)) {
       setMsg({ type: 'danger', text: 'Select a valid rule operator.' });
       return;
@@ -90,11 +141,15 @@ export default function VerifierDashboard({ showToast }) {
     }
   };
 
-  const fillQuickRule = (cId, field, op, val) => {
-    if (cId) setCredentialId(cId);
+  const fillQuickRule = (field, operator, value) => {
+    if (!credentialFields.includes(field)) {
+      setMsg({ type: 'danger', text: `Load a credential containing the ${field} field to use this rule preset.` });
+      return;
+    }
     setRuleField(field);
-    setRuleOperator(op);
-    setRuleValue(val);
+    setRuleOperator(operator);
+    setRuleValue(value);
+    setMsg({ type: '', text: '' });
   };
 
   return (
@@ -119,10 +174,10 @@ export default function VerifierDashboard({ showToast }) {
             Rule Engine & Verification Request
           </h2>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => fillQuickRule('', 'PCM', '>=', '85')}>
+            <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => fillQuickRule('PCM', '>=', '85')}>
               <Sparkles size={12} /> Rule: PCM &gt;= 85
             </button>
-            <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => fillQuickRule('', 'CGPA', '>=', '8.0')}>
+            <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => fillQuickRule('CGPA', '>=', '8.0')}>
               Rule: CGPA &gt;= 8.0
             </button>
           </div>
@@ -137,7 +192,11 @@ export default function VerifierDashboard({ showToast }) {
                   type="text"
                   className="form-input"
                   value={credentialId}
-                  onChange={(e) => setCredentialId(e.target.value)}
+                  onChange={(e) => {
+                    setCredentialId(e.target.value);
+                    setRuleField('');
+                    setMsg({ type: '', text: '' });
+                  }}
                   placeholder="e.g. CRED-A1B2C3D4"
                   required
                 />
@@ -160,18 +219,29 @@ export default function VerifierDashboard({ showToast }) {
               <div className="form-group">
                 <label className="form-label">Rule Builder (Field, Operator, Threshold)</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr', gap: 10 }}>
-                  <input
-                    type="text"
+                  <select
                     className="form-input"
                     value={ruleField}
                     onChange={(e) => setRuleField(e.target.value)}
-                    placeholder="Field (e.g. PCM)"
+                    disabled={fieldsLoading || credentialFields.length === 0}
                     required
-                  />
+                  >
+                    <option value="">
+                      {fieldsLoading
+                        ? 'Loading credential fields…'
+                        : credentialFields.length
+                          ? 'Select credential field'
+                          : credentialId.trim()
+                            ? 'Enter a valid credential ID'
+                            : 'Enter credential ID first'}
+                    </option>
+                    {credentialFields.map((field) => <option key={field} value={field}>{field}</option>)}
+                  </select>
                   <select
                     className="form-select"
                     value={ruleOperator}
                     onChange={(e) => setRuleOperator(e.target.value)}
+                    required
                   >
                     <option value="">Select operator</option>
                     <option value=">=">&gt;=</option>
@@ -190,6 +260,11 @@ export default function VerifierDashboard({ showToast }) {
                     required
                   />
                 </div>
+                {(fieldsLoading || fieldsError) && (
+                  <p className={fieldsError ? 'verifier-fields-message error' : 'verifier-fields-message'}>
+                    {fieldsLoading ? 'Loading available fields for this credential…' : fieldsError}
+                  </p>
+                )}
               </div>
 
               <div style={{ marginTop: 28 }}>
