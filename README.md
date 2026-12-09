@@ -2,6 +2,8 @@
 
 **Decentralized DID-VC Based Automated Credential Verification and Enrollment System (Without Blockchain)**
 
+> **Current implementation note:** The project now uses role-based sign-in and protected API routes. The original Section 6 code snippets are historical scaffolding and must not be copied as current security guidance. See Sections 7–9 and **Current Security Setup** for the current behavior.
+
 This document is the single source of truth for the team. It explains exactly what to build, in what order, with what tools, and why — from an empty folder to a working demo.
 
 ---
@@ -351,51 +353,59 @@ This one function is the **heart of the whole project** — make sure every team
 
 ---
 
-## 7. API Endpoint List (for Postman testing + frontend integration)
+## 7. API Endpoints and Access
 
-| Method | Endpoint | Purpose |
+Authentication uses an HTTP-only, same-site session cookie. Every state-changing request must also include the application request header. API role checks are enforced on the server.
+
+| Method | Endpoint | Access |
 |---|---|---|
-| POST | `/api/issuer/register` | Create a new issuer (generates DID + keys) |
-| POST | `/api/issuer/issue` | Issue a signed credential to a holder |
-| POST | `/api/holder/register` | Create a new holder (generates DID + keys) |
-| GET | `/api/holder/:holderId/credentials` | List all credentials owned by a holder |
-| POST | `/api/verifier/verify` | Verify a credential + apply rule + log transaction |
-| GET | `/api/verifier/transactions/:credentialId` | View all past checks for a credential (audit trail) |
+| POST | `/api/auth/register` | Public; Holder signup is open; Issuer and Verifier signup require invite codes |
+| POST | `/api/auth/login` | Public; email, password, and selected role must match |
+| GET | `/api/auth/me` | Signed-in account |
+| POST | `/api/auth/logout` | Signed-in account |
+| POST | `/api/issuer/register`, `/issue`, `/revoke` | Issuer; actions limited to the linked issuer profile |
+| GET | `/api/issuer/list` | Public issuer directory fields only |
+| POST | `/api/holder/register` | Holder; one profile linked to the signed-in account |
+| GET | `/api/holder/:holderId/credentials` | Holder; only the account's linked holder ID |
+| DELETE | `/api/holder/credential/:credentialId` | Holder; only credentials owned by that account |
+| POST | `/api/verifier/verify` | Verifier; returns only the selected claim |
+| GET | `/api/verifier/transactions/:credentialId` | Verifier; only that account's own verification history |
+| GET | `/api/audit/mine` | Signed-in account; only that account's activity |
+| POST | `/api/holder/tamper-demo` | Development only, only when explicitly enabled, Verifier role |
 
-Test every endpoint in Postman **before** wiring up the frontend — this isolates backend bugs from frontend bugs.
+The database dump endpoint is not part of the HTTP API. Do not expose GunDB peer storage to a public network without adding peer authentication and a deployment security review.
 
 ---
 
 ## 8. Frontend Implementation
 
+The existing dashboard styling is retained. Users sign in once, then see only the workspace for their role. Direct URL access is checked in both the frontend and backend.
+
 ### 8.1 Issuer Dashboard
-- Form fields: Holder ID, Schema Type (dropdown: marksheet / certificate / custom), dynamic key-value fields for `data`
-- Button: "Issue Credential" → calls `/api/issuer/issue`
-- Shows the resulting `credentialId` and signature on success
+- Issuer accounts require an invitation code.
+- The signed-in account creates and is permanently linked to one issuer identity.
+- Issuers can issue credentials and revoke only credentials from their linked issuer identity.
 
 ### 8.2 Holder Dashboard
-- Input: Holder ID → fetches and lists all credentials via `/api/holder/:holderId/credentials`
-- Each credential card shows: schema type, issuer name, status, and a "Copy Credential ID" button (to share with a verifier)
+- A Holder account creates and is linked to one Holder identity.
+- The wallet lists only credentials for that account; the user can copy a credential ID to share it.
+- Credential deletion is restricted to the owning Holder account.
 
 ### 8.3 Verifier Dashboard
-- Input: Credential ID (shared by holder)
-- Input: Rule builder — field name, operator (`>=`, `==`, etc.), value (e.g., `PCM >= 85`)
-- Button: "Verify" → calls `/api/verifier/verify`
-- Shows result: ✅ Eligible / ❌ Not Eligible, plus the transaction ID
-- A small "Transaction History" table below, pulling from `/api/verifier/transactions/:credentialId`
-
-Keep these 3 dashboards on 3 separate routes (`/issuer`, `/holder`, `/verifier`) using React Router, so anyone can demo each role independently during the viva.
+- Verifier accounts require an invitation code.
+- The verifier enters a credential ID, selects one claim and rule, and receives the result for that claim.
+- Verification history and account activity are private to the signed-in verifier.
 
 ---
 
-## 9. End-to-End Demo Script (Use This Exact Flow for Your Presentation)
+## 9. End-to-End Demo Script
 
-1. On **Issuer Dashboard**: register "ABC College" as issuer.
-2. Still on Issuer Dashboard: issue a credential to a holder with `data = { name: "Rahul", PCM: 89 }`. Note the `credentialId`.
-3. On **Holder Dashboard**: register "Rahul" as holder, then look up his credentials and confirm the marksheet appears.
-4. On **Verifier Dashboard**: enter the `credentialId`, set rule `PCM >= 85`, click Verify → should show ✅ Eligible.
-5. Repeat step 4 with a second credential where `PCM = 78` → should show ❌ Not Eligible, but still show a transaction ID and appear in the transaction history (proving transparency even on rejection).
-6. Show the **Transaction History** table for both credentials — this is your strongest visual proof point for "automated, transparent, non-blockchain decentralization."
+1. Create a Holder account, sign in, and register the Holder identity.
+2. Create an Issuer account with its invitation code, sign in, and register the Issuer identity.
+3. Issue a credential to the Holder ID and save the credential ID to share.
+4. Create a Verifier account with its invitation code and sign in.
+5. Verify the credential with a rule such as `PCM >= 85`. Only the selected claim should be returned to the Verifier.
+6. Open My Activity in each account to see only that account's recorded actions.
 
 ---
 
@@ -422,18 +432,26 @@ Everyone contributes to the report/comparison study regardless of code role.
 
 ---
 
-## 12. Common Pitfalls to Avoid
+## 12. Security Rules for Contributors
 
-- **Don't** store private keys in GunDB or commit them to GitHub — this breaks the entire security model.
-- **Don't** hardcode the eligibility rule in the backend — always take `ruleField`/`ruleOperator`/`ruleValue` from the verifier's request, so the engine stays generic.
-- **Don't** skip the "not eligible" logging — that transparency feature is one of your project's key selling points in the report.
-- **Don't** forget `.gitignore` for `node_modules/`, `.env`, and `keystore.json` before your first commit.
+- Never commit `.env`, local account data, GunDB data, or keystore files.
+- Never accept a role, account ID, issuer ID, or holder ID from the browser as proof of authorization; check the signed-in account and ownership on the backend.
+- Never send private signing keys to the browser or put them in API requests.
+- Do not make the demo tampering route available in production.
+- Treat the audit history as private per-account activity, not a global view of holder data.
 
----
+## 13. Before a Real Deployment
 
-## 13. Immediate Next Steps (Today)
+The current account and session stores are designed for a local classroom demo. Before a public deployment, replace them with a shared transactional account database and shared session store, add email verification and account recovery, configure secret management and backups, review GunDB peer access, and complete an independent security review. Previously committed secrets or database records must be rotated or treated as exposed; deleting them from the current branch does not erase Git history.
 
-1. Create the GitHub repo named `trustpass`, add `.gitignore` (Node template), invite all 4 members.
-2. Everyone runs `npm init` in their assigned folder and installs the packages listed in Section 2.
-3. Member 1 gets the Express server + GunDB running locally and pushes it first — everyone else builds on top of that base.
-4. Set a short internal deadline (e.g., 3–4 days) to have Sections 6.1–6.7 (full backend) working and tested in Postman before anyone touches the frontend.
+## Current Security Setup
+
+1. Copy `backend/.env.example` to `backend/.env` and set separate random values for the Issuer and Verifier invitation codes. Keep `.env` local; it is ignored by Git.
+2. For local development, the backend creates ignored local encryption keys automatically. For deployment, set `TRUSTPASS_KEYSTORE_KEY` and `TRUSTPASS_DATA_KEY` to separate cryptographically random 32-byte values encoded as 64 hex characters. Store them in the deployment secret manager.
+3. Set `TRUSTPASS_ALLOWED_ORIGINS` to the exact frontend origins. Production also requires the encryption keys.
+4. Run the backend and frontend, create the three role accounts, and follow the demo sequence above.
+5. Keep `ENABLE_DEMO_TAMPERING=false` except in an isolated development demo. The matching frontend option is also required to show the demo page.
+
+Passwords are stored as scrypt hashes; sessions use HTTP-only, SameSite cookies; private signing keys and credential claims are encrypted before local persistence. Credential signatures cover both the claims and the credential identity metadata, and revocation records carry an issuer signature. Role and ownership checks run on the API. Each account can read only its own activity history.
+
+This remains a classroom prototype: account records use a local JSON store and sessions are held in process memory. Use a shared transactional account database and shared session store, verified email and account recovery, key backup/rotation procedures, and a deployment review before using real personal data or running multiple backend instances. Previously committed `.env`, signing keys, or database files remain present in Git history; rotate any real secrets and do not reuse old demo identities.

@@ -1,17 +1,24 @@
 const Gun = require('gun');
 const http = require('http');
+const path = require('path');
+const fs = require('fs');
 
-const GUN_PORT = process.env.GUN_PORT || 8765;
+const GUN_PORT = Number(process.env.GUN_PORT || 8765);
+const GUN_HOST = process.env.GUN_HOST || '127.0.0.1';
+const GUN_AXE_ENABLED = process.env.GUN_AXE_ENABLED === 'true';
+const GUN_DATA_PATH = process.env.GUN_DATA_PATH || path.join(__dirname, '..', 'data', 'radata');
+fs.mkdirSync(path.dirname(GUN_DATA_PATH), { recursive: true });
 let gunInstance = null;
+let gunWebServer = null;
 
 try {
-  const server = http.createServer().listen(GUN_PORT, () => {
-    console.log(`GunDB peer server running on port ${GUN_PORT}`);
+  gunWebServer = http.createServer().listen(GUN_PORT, GUN_HOST, () => {
+    console.log(`GunDB peer server running at ${GUN_HOST}:${GUN_PORT}`);
   });
-  gunInstance = Gun({ web: server, file: 'radata' });
+  gunInstance = Gun({ web: gunWebServer, file: GUN_DATA_PATH, multicast: false, axe: GUN_AXE_ENABLED });
 } catch (err) {
   console.log('Using in-memory GunDB fallback:', err.message);
-  gunInstance = Gun({ file: 'radata' });
+  gunInstance = Gun({ file: GUN_DATA_PATH, multicast: false, axe: GUN_AXE_ENABLED });
 }
 
 // Helper to fetch node with a fallback timeout
@@ -49,7 +56,7 @@ function getGunCollection(nodePath) {
       }
     };
 
-    const maxTimer = setTimeout(finalize, 1500); // hard max
+    const maxTimer = setTimeout(finalize, 2500); // hard max for cold local or peer reads
 
     gunInstance.get(nodePath).map().once((data, key) => {
       if (resolved) return;
@@ -59,12 +66,19 @@ function getGunCollection(nodePath) {
         items[key] = cleanData;
         
         clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(finalize, 50); // debounce 50ms after last item
+        debounceTimer = setTimeout(finalize, 100); // debounce after last item
       }
     });
 
-    debounceTimer = setTimeout(finalize, 100); // initial wait for first item
+    debounceTimer = setTimeout(finalize, 350); // allow local storage and peer reads to arrive
   });
 }
 
-module.exports = { gun: gunInstance, getGunData, getGunCollection };
+function closeGunServer() {
+  return new Promise((resolve) => {
+    if (!gunWebServer || !gunWebServer.listening) return resolve();
+    gunWebServer.close(resolve);
+  });
+}
+
+module.exports = { gun: gunInstance, getGunData, getGunCollection, closeGunServer };

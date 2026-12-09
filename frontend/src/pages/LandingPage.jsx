@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getHolderCredentialsApi, getHoldersApi, getIssuersApi, getTransactionsApi } from '../api/apiClient';
+import { getHolderCredentialsApi, getIssuersApi, getTransactionsApi } from '../api/apiClient';
 import {
   ArrowUpRight, ArrowRight, Award, Building2, CheckCircle2, FileCheck2,
   FlaskConical, History, ShieldCheck, UserCheck, SearchCheck, Activity,
@@ -39,12 +39,13 @@ const portals = [
 
 const utilities = [
   { title: 'Issuer Directory', description: 'Browse trusted credential authorities.', path: '/directory', icon: Building2, tone: 'lavender' },
-  { title: 'Audit Ledger', description: 'Review every verification transaction.', path: '/audit', icon: History, tone: 'orange' },
+  { title: 'My Activity', description: 'Review actions performed by your account.', path: '/audit', icon: History, tone: 'orange' },
   { title: 'Demo Test Lab', description: 'Run tamper and erasure checks.', path: '/demo-test', icon: FlaskConical, tone: 'peach' }
 ];
 
-export default function LandingPage() {
+export default function LandingPage({ account }) {
   const navigate = useNavigate();
+  const roleHome = { holder: '/holder', issuer: '/issuer', verifier: '/verifier' }[account.role];
   const [overview, setOverview] = useState({
     issuers: 0,
     credentials: 0,
@@ -57,21 +58,18 @@ export default function LandingPage() {
     let active = true;
     const loadOverview = async () => {
       try {
-        const [issuerResponse, holderResponse, transactionResponse] = await Promise.all([
+        const [issuerResponse, ownCredentials, ownTransactions] = await Promise.all([
           getIssuersApi(),
-          getHoldersApi(),
-          getTransactionsApi('all')
+          account.role === 'holder' && account.entityId ? getHolderCredentialsApi(account.entityId) : Promise.resolve({ credentials: [] }),
+          account.role === 'verifier' ? getTransactionsApi('all') : Promise.resolve({ transactions: [] }),
         ]);
-        const holders = holderResponse.holders || [];
-        const credentialResponses = await Promise.all(
-          holders.map((holder) => getHolderCredentialsApi(holder.holderId))
-        );
-        const credentials = credentialResponses.flatMap((response) => response.credentials || []);
+        const credentials = ownCredentials.credentials || [];
+        const transactions = ownTransactions.transactions || [];
         if (active) {
           setOverview({
             issuers: issuerResponse.issuers?.length || 0,
             credentials: credentials.filter((credential) => credential.status !== 'revoked').length,
-            transactions: transactionResponse.transactions || [],
+            transactions,
             loading: false,
             error: ''
           });
@@ -83,7 +81,7 @@ export default function LandingPage() {
     };
     loadOverview();
     return () => { active = false; };
-  }, []);
+  }, [account.entityId, account.role]);
 
   const activity = useMemo(() => {
     const days = Array.from({ length: 7 }, (_, index) => {
@@ -112,11 +110,11 @@ export default function LandingPage() {
       <header className="overview-header">
         <div>
           <div className="eyebrow"><Activity size={14} /> TrustPass network overview</div>
-          <h1>Good morning, <span>Admin</span></h1>
-          <p>Monitor your credential ecosystem and choose a workspace to continue.</p>
+          <h1>Welcome, <span>{account.name}</span></h1>
+          <p>Your {account.role} workspace for managing credentials securely.</p>
         </div>
-        <button className="btn btn-primary overview-action" onClick={() => navigate('/issuer')}>
-          <Award size={17} /> Create credential <ArrowUpRight size={16} />
+        <button className="btn btn-primary overview-action" onClick={() => navigate(roleHome)}>
+          <Award size={17} /> Open your workspace <ArrowUpRight size={16} />
         </button>
       </header>
 
@@ -130,25 +128,25 @@ export default function LandingPage() {
         </div>
         <div className="stat-widget">
           <div className="widget-top"><div className="widget-icon icon-blue"><Building2 size={18} /></div><span className="widget-menu">•••</span></div>
-          <div className="widget-label">Registered issuers</div>
+          <div className="widget-label">Trusted issuers</div>
           <strong>{overview.loading ? '—' : overview.issuers}</strong>
           <div className="widget-foot"><span className="trend-up">Live</span> registered authorities</div>
         </div>
         <div className="stat-widget">
           <div className="widget-top"><div className="widget-icon icon-purple"><FileCheck2 size={18} /></div><span className="widget-menu">•••</span></div>
-          <div className="widget-label">Active credentials</div>
-          <strong>{overview.loading ? '—' : overview.credentials}</strong>
-          <div className="widget-foot"><span className="trend-up">Live</span> active credentials</div>
+          <div className="widget-label">{account.role === 'holder' ? 'Your credentials' : account.role === 'verifier' ? 'Your checks' : 'Issuer profile'}</div>
+          <strong>{overview.loading ? '—' : account.role === 'holder' ? overview.credentials : account.role === 'verifier' ? overview.transactions.length : account.entityId ? 'Ready' : 'Setup'}</strong>
+          <div className="widget-foot"><span className="trend-up">Private</span> account information</div>
         </div>
         <div className="stat-widget">
           <div className="widget-top"><div className="widget-icon icon-peach"><CheckCircle2 size={18} /></div><span className="widget-menu">•••</span></div>
-          <div className="widget-label">Verified today</div>
-          <strong>{overview.loading ? '—' : todayCount}</strong>
-          <div className="widget-foot"><span className="trend-up">Live</span> checked today</div>
+          <div className="widget-label">{account.role === 'verifier' ? 'Verified today' : account.role === 'holder' ? 'Wallet status' : 'Profile status'}</div>
+          <strong>{overview.loading ? '—' : account.role === 'verifier' ? todayCount : account.entityId ? 'Active' : 'Setup'}</strong>
+          <div className="widget-foot"><span className="trend-up">Secure</span> role workspace</div>
         </div>
       </section>
 
-      <section className="overview-grid">
+      {account.role === 'verifier' && <section className="overview-grid">
         <div className="overview-panel activity-panel">
           <div className="panel-heading">
             <div><h2>Verification activity</h2><p>Credential checks across the TrustPass network</p></div>
@@ -176,11 +174,11 @@ export default function LandingPage() {
           </div>
           {overview.error && <p className="overview-error">{overview.error}</p>}
         </div>
-      </section>
+      </section>}
 
       <div className="section-title"><div><h2>Workspaces</h2><p>Access the tools that power your credential lifecycle.</p></div></div>
       <section className="portal-grid">
-        {portals.map(({ title, subtitle, description, path, icon: Icon, tone, action }) => (
+        {portals.filter((portal) => portal.path === roleHome).map(({ title, subtitle, description, path, icon: Icon, tone, action }) => (
           <button key={path} className={`portal-widget portal-${tone}`} onClick={() => navigate(path)}>
             <div className="portal-top"><div className="portal-icon"><Icon size={22} /></div><span><ArrowUpRight size={17} /></span></div>
             <small>{subtitle}</small><h3>{title}</h3><p>{description}</p><strong>{action} <ArrowRight size={14} /></strong>
@@ -189,7 +187,7 @@ export default function LandingPage() {
       </section>
 
       <section className="utility-grid">
-        {utilities.map(({ title, description, path, icon: Icon, tone }) => (
+        {utilities.filter((utility) => utility.path === '/directory' || utility.path === '/audit' || (utility.path === '/demo-test' && account.role === 'verifier' && import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_TAMPERING === 'true')).map(({ title, description, path, icon: Icon, tone }) => (
           <button key={path} className={`utility-widget utility-${tone}`} onClick={() => navigate(path)}>
             <div className="utility-icon"><Icon size={20} /></div><div><h3>{title}</h3><p>{description}</p></div><ArrowRight size={17} />
           </button>

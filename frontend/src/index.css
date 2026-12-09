@@ -223,3 +223,22 @@ h2, h3 { letter-spacing: -.5px; }
   .panel-header > *:last-child { align-self: stretch; }
   .toast-container { left: 14px; right: 14px; bottom: 14px; } .toast { min-width: 0; }
 }
+
+.login-shell { min-height: 100vh; display: grid; place-items: center; padding: 28px 16px; background: radial-gradient(circle at top right, #e4ebff 0, transparent 34%), var(--bg-primary); }
+.login-card { width: min(100%, 470px); padding: 32px; border-radius: 22px; }
+.login-brand { display: flex; align-items: center; gap: 12px; padding-bottom: 22px; border-bottom: 1px solid var(--border-color); }
+.login-brand strong, .login-brand span { display: block; }.login-brand strong { font-size: 1rem; }.login-brand span { color: var(--text-muted); font-size: .72rem; }
+.login-heading { padding: 26px 0 18px; }.login-heading .eyebrow { margin-bottom: 9px; }.login-heading h1 { font-size: 1.65rem; }.login-heading p { color: var(--text-secondary); font-size: .84rem; margin-top: 4px; }
+.login-form { display: grid; gap: 15px; }.login-form .form-group { display: grid; gap: 6px; }.login-form .form-label { font-size: .67rem; }
+.login-help { color: var(--text-muted); font-size: .7rem; }.login-error { padding: 11px 13px; color: #b63c5b; background: #fff0f3; border: 1px solid #ffc5d1; border-radius: 10px; font-size: .78rem; }
+.login-submit { width: 100%; margin-top: 4px; }.login-submit svg { margin-left: auto; }.login-switch { margin-top: 20px; text-align: center; color: var(--text-secondary); font-size: .78rem; }
+.login-switch button { border: 0; padding: 0; background: transparent; color: var(--accent-purple); font-weight: 800; }.login-loading { color: var(--text-secondary); font-size: .9rem; }
+.sidebar-profile-copy { min-width: 0; }.sidebar-profile-copy strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 142px; }
+.sidebar-signout { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; border: 1px solid rgba(255,255,255,.13); border-radius: 10px; color: #aab8cf; background: transparent; font-size: .7rem; font-weight: 700; }
+.sidebar-signout:hover { color: #fff; background: rgba(255,255,255,.08); }
+@media (max-width: 760px) {
+  .login-card { padding: 23px; }
+  .sidebar-footer { display: flex; margin: 0; }
+  .sidebar-footer .system-status, .sidebar-footer .sidebar-profile { display: none; }
+  .sidebar-signout { min-height: 40px; padding: 0 10px; }
+}

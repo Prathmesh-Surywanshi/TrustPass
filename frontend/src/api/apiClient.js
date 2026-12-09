@@ -1,6 +1,22 @@
 import axios from 'axios';
 
 const API_BASE = '/api';
+axios.defaults.withCredentials = true;
+axios.defaults.headers.common['X-TrustPass-Request'] = '1';
+axios.interceptors.response.use((response) => response, (error) => {
+  const url = error.config?.url || '';
+  const isAuthSubmission = url.includes('/auth/login') || url.includes('/auth/register');
+  if (error.response?.status === 401 && !isAuthSubmission && window.location.pathname !== '/login') {
+    window.location.assign('/login');
+  }
+  return Promise.reject(error);
+});
+
+export const registerAccountApi = async (payload) => (await axios.post(`${API_BASE}/auth/register`, payload)).data;
+export const loginApi = async (payload) => (await axios.post(`${API_BASE}/auth/login`, payload)).data;
+export const getCurrentAccountApi = async () => (await axios.get(`${API_BASE}/auth/me`)).data;
+export const logoutApi = async () => (await axios.post(`${API_BASE}/auth/logout`)).data;
+export const getMyAuditEventsApi = async () => (await axios.get(`${API_BASE}/audit/mine`)).data;
 
 export const registerIssuerApi = async (name, customId) => {
   const res = await axios.post(`${API_BASE}/issuer/register`, { name, customId });
@@ -24,11 +40,6 @@ export const revokeCredentialApi = async (credentialId, issuerId) => {
 
 export const registerHolderApi = async (name, customId) => {
   const res = await axios.post(`${API_BASE}/holder/register`, { name, customId });
-  return res.data;
-};
-
-export const getHoldersApi = async () => {
-  const res = await axios.get(`${API_BASE}/holder/list`);
   return res.data;
 };
 

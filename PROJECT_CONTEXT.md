@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT.md — TrustPass Source of Truth
 
+> **Current status update:** This document contains older architecture notes that assume unauthenticated dashboards and a global audit ledger. The current code on `codex/role-based-security` uses signed-in role-specific workspaces, server-side ownership checks, encrypted local persistence, and per-account activity. The update at the end supersedes older status claims.
+
 **Project Name:** TrustPass  
 **Domain:** Decentralized Verifiable Credentials (VC) & Decentralized Identifiers (DID) without Blockchain  
 **Target Goal:** Automated, sub-10ms, zero-gas-fee credential verification and enrollment engine.
@@ -120,3 +122,18 @@ TrustPass/
 | **GunDB Async Timeout** | Helper `getGunCollection` uses a 1.5s timeout buffer. | Replace fixed timer with event listener or indexed graph references for instant resolution on cold starts. |
 | **Strict JSON Schema Validation** | Accepts arbitrary JSON payloads. | Optional schema validator (AJV or JSON Schema) to enforce required fields for `marksheet` or `degree` types. |
 | **Error Handling UI** | Basic badge alerts in frontend. | Add Toast notifications and field-level form validation. |
+
+
+## 7. Current Role-Based Security Implementation
+
+- Accounts have one immutable role: `holder`, `issuer`, or `verifier`. Issuer and Verifier registration is invitation-gated.
+- The browser uses an HTTP-only, SameSite session cookie. Role middleware and entity ownership are checked by the API; frontend guards are for navigation only.
+- Holder reads/deletes are limited to the Holder identity linked to that account. Issuers can issue/revoke only with their linked issuer identity. Verifiers can check credentials and read only their own verification history.
+- Credential data and private keys are encrypted at rest. Verification returns only the selected claim. Audit events are filtered by account.
+- Credential signatures bind the claims to the issuer, holder, schema, credential ID, and issuance time; revocation records are issuer-signed.
+- Database dump routes are removed. GunDB binds to localhost by default. Demo tampering requires an explicit development-only setting.
+- UI styling remains based on the existing TrustPass component and color system.
+
+### Known prototype limits
+
+The account store is local JSON and sessions are in memory; there is no email verification, password recovery, MFA, admin approval workflow, or multi-instance session sharing. Do not use real personal data or expose a deployment publicly until those items and GunDB peer security are reviewed. Rotate any secrets or data that were committed in Git history.
