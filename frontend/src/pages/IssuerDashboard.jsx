@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import IssuedHistory from '../components/IssuedHistory';
 import { registerIssuerApi, getIssuerProfileApi, issueCredentialApi, revokeCredentialApi } from '../api/apiClient';
 import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert, Plus, Trash2 } from 'lucide-react';
 
@@ -16,6 +17,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
     { id: 1, name: 'name', value: 'Demo' },
   ]);
 
+  const [revision, refreshHistory] = React.useReducer((n) => n + 1, 0);
   // Revoke State
   const [revokeCredId, setRevokeCredId] = useState('');
 
@@ -106,6 +108,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
 
       if (res.success) {
         setCreatedCred(res.credential);
+        refreshHistory();
         showToast('Credential Issued', `ID: ${res.credentialId} signed successfully!`, 'success');
       }
     } catch (err) {
@@ -174,6 +177,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
       if (res.success) {
         showToast('Revoked', `Credential ${normalizedCredentialId} has been REVOKED.`, 'warning');
         setRevokeCredId('');
+        refreshHistory();
       }
     } catch (err) {
       showToast('Revoke Error', err.response?.data?.error || err.message, 'error');
@@ -296,7 +300,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
                 type="text"
                 className="form-input"
                 style={{ fontSize: '0.85rem', background: '#ffffff' }}
-                placeholder="Target CRED-ID to Revoke"
+                id="revoke-credential-id" placeholder="Target CRED-ID to Revoke"
                 value={revokeCredId}
                 onChange={(e) => setRevokeCredId(e.target.value)}
               />
@@ -419,6 +423,11 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
         </div>
       </div>
 
+      {account.entityId && <IssuedHistory revision={revision} refresh={refreshHistory} copy={copyToClipboard} copiedId={copiedId}
+        selectForRevocation={(id) => {
+          setRevokeCredId(id);
+          document.getElementById('revoke-credential-id')?.focus();
+        }} />}
       {/* Output Panel for Created Credential */}
       {createdCred && (
         <div className="glass-panel" style={{ marginTop: 24, borderColor: 'var(--accent-cyan)' }}>

@@ -2,8 +2,17 @@ const crypto = require('crypto');
 
 function generateKeyPair() {
   const { publicKey, privateKey } = crypto.generateKeyPairSync('ed25519');
-  const pubKeyDER = publicKey.export({ type: 'spki', format: 'der' });
-  const did = 'did:key:z' + pubKeyDER.toString('hex').slice(0, 40);
+  const raw = Buffer.from(publicKey.export({ format: 'jwk' }).x, 'base64url');
+  // Ed25519 multicodec varint followed by the complete 32-byte public key.
+  const multikey = Buffer.concat([Buffer.from([0xed, 0x01]), raw]);
+  let number = BigInt('0x' + multikey.toString('hex'));
+  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+  let encoded = '';
+  while (number > 0n) {
+    encoded = alphabet[Number(number % 58n)] + encoded;
+    number /= 58n;
+  }
+  const did = 'did:key:z' + encoded;
   return {
     did,
     publicKey: publicKey.export({ type: 'spki', format: 'pem' }),

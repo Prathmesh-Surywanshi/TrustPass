@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import RecordFilters, { useCredentialFilters } from '../components/RecordFilters';
 import { registerHolderApi, getHolderCredentialsApi, deleteCredentialApi } from '../api/apiClient';
 import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 
@@ -6,7 +7,8 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
   const [holderCustomId, setHolderCustomId] = useState('');
   const [searchHolderId, setSearchHolderId] = useState(account.entityId || '');
   const [credentials, setCredentials] = useState([]);
-  const [registeredHolder, setRegisteredHolder] = useState(null);
+  const [holderDID, setHolderDID] = useState('');
+  const { visible, controls } = useCredentialFilters(credentials);
 
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
@@ -35,6 +37,7 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
       const res = await getHolderCredentialsApi(normalizedHolderId);
       if (res.success) {
         setCredentials(res.credentials || []);
+        setHolderDID(res.holderDID || '');
       }
     } catch (err) {
       setCredentials([]);
@@ -56,7 +59,7 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
     try {
       const res = await registerHolderApi(account.name, normalizedHolderId);
       if (res.success) {
-        setRegisteredHolder(res.holder);
+        setHolderDID(res.holder.holderDID);
         onAccountUpdate(res.account);
         setSearchHolderId(res.holder.holderId);
         setMsg({ type: 'success', text: `Holder '${res.holder.name}' registered with DID: ${res.holder.holderDID}` });
@@ -68,8 +71,11 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
     }
   };
 
-  const copyCredId = (id) => {
-    navigator.clipboard.writeText(id);
+  const copyCredId = async (id) => {
+    try { await navigator.clipboard.writeText(id); } catch {
+      showToast('Copy failed', 'Select the displayed ID to copy it manually.', 'error');
+      return;
+    }
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
@@ -149,10 +155,10 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
             <div className="holder-result-value">{account.entityId}</div>
           </div>}
 
-          {registeredHolder && (
+          {holderDID && (
             <div className="holder-result">
-              <div className="holder-result-label"><Check size={14} /> Identity created</div>
-              <div className="holder-result-value">{registeredHolder.holderDID}</div>
+              <div className="holder-result-label">Holder DID</div>
+              <div className="holder-result-value">{holderDID}</div>
             </div>
           )}
         </div>
@@ -191,9 +197,10 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
             <Shield size={22} />
             Owned Credentials ({credentials.length})
           </h2>
-          <span className="holder-sync-status"><span /> GunDB synchronized</span>
+
         </div>
 
+        <RecordFilters {...controls} searchLabel="Search credential or issuer ID" />
         {loading ? (
           <p style={{ color: 'var(--text-secondary)' }}>Loading credentials from GunDB P2P node...</p>
         ) : credentials.length === 0 ? (
@@ -202,9 +209,9 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
             <p>No credentials found for holder ID <strong>{searchHolderId}</strong>.</p>
             <p style={{ fontSize: '0.85rem' }}>Use the Issuer Dashboard to issue a new credential.</p>
           </div>
-        ) : (
+        ) : visible.length === 0 ? <p>No credentials match your filters.</p> : (
           <div className="card-grid">
-            {credentials.map((cred) => (
+            {visible.map((cred) => (
               <div key={cred.credentialId} className={`cred-card cred-card-${cred.status === 'revoked' ? 'revoked' : 'active'}`}>
                 <div className="cred-header">
                   <div className="cred-identity">
@@ -232,7 +239,7 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
                       Object.entries(cred.data).map(([key, val]) => (
                         <div key={key} className="cred-payload-row">
                           <span>{key}</span>
-                          <strong>{String(val)}</strong>
+                          <strong>{typeof val === 'object' ? JSON.stringify(val) : String(val)}</strong>
                         </div>
                       ))
                     ) : (
@@ -256,6 +263,7 @@ export default function HolderDashboard({ account, onAccountUpdate, showToast })
 
                 {expandedId === cred.credentialId && (
                   <div className="cred-details">
+                    <div className="cred-section-label">Issued</div><time>{new Date(cred.issuedAt).toLocaleString()}</time>
                     <div className="cred-section-label">SHA-256 hash</div>
                     <div className="code-block">{cred.dataHash}</div>
                     <div className="cred-section-label">Ed25519 signature</div>

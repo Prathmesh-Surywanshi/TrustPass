@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import RecordFilters, { matchesSearch } from '../components/RecordFilters';
 import { verifyCredentialApi, verifyIssuerGroupApi, getTransactionsApi, getCredentialFieldsApi } from '../api/apiClient';
 import { SearchCheck, CheckCircle2, XCircle, ShieldAlert, History, Filter, Sparkles } from 'lucide-react';
 
@@ -14,6 +15,15 @@ export default function VerifierDashboard({ account, showToast }) {
 
   const [verifyResult, setVerifyResult] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [ledgerQuery, setLedgerQuery] = useState('');
+  const [ledgerResult, setLedgerResult] = useState('');
+  const [ledgerTarget, setLedgerTarget] = useState('');
+  const [ledgerError, setLedgerError] = useState('');
+  const visibleTransactions = transactions.filter((tx) =>
+    (!ledgerResult || tx.result === ledgerResult) &&
+    (!ledgerTarget || ledgerTarget === (tx.credentialType === 'issuer_group' ? 'issuer group' : 'single credential')) &&
+    matchesSearch(ledgerQuery, tx.transactionId, tx.credentialId, tx.ruleApplied));
+
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
 
@@ -76,9 +86,10 @@ export default function VerifierDashboard({ account, showToast }) {
       const res = await getTransactionsApi(cId);
       if (res.success && res.transactions) {
         setTransactions(res.transactions);
+        setLedgerError('');
       }
     } catch (e) {
-      console.error('Error fetching transactions:', e);
+      setLedgerError('Could not load verification history. Refresh the ledger to retry.');
     }
   };
 
@@ -329,7 +340,7 @@ export default function VerifierDashboard({ account, showToast }) {
             ) : (
               <>
                 <XCircle size={32} color="var(--accent-rose)" />
-                <span style={{ color: 'var(--accent-rose)' }}>❌ NOT ELIGIBLE / FAILED CHECK</span>
+                <span style={{ color: 'var(--accent-rose)' }}>{verifyResult.transaction.result.replaceAll('_', ' ').toUpperCase()}</span>
               </>
             )}
           </div>
@@ -398,6 +409,11 @@ export default function VerifierDashboard({ account, showToast }) {
           </button>
         </div>
 
+        <RecordFilters query={ledgerQuery} onQuery={setLedgerQuery} searchLabel="Search ID or verification rule" filters={[
+          { label: 'Results', value: ledgerResult, onChange: setLedgerResult, options: [...new Set(transactions.map((tx) => tx.result))].sort() },
+          { label: 'Targets', value: ledgerTarget, onChange: setLedgerTarget, options: ['single credential', 'issuer group'] },
+        ]} />
+        {ledgerError && <p role="alert">{ledgerError}</p>}
         <div className="table-wrapper">
           <table className="data-table">
             <thead>
@@ -412,14 +428,14 @@ export default function VerifierDashboard({ account, showToast }) {
               </tr>
             </thead>
             <tbody>
-              {transactions.length === 0 ? (
+              {visibleTransactions.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: 24, color: 'var(--text-muted)' }}>
-                    No verification transactions recorded yet. Run a verification check above!
+                    {transactions.length ? 'No verifications match your filters.' : 'No verifications to display.'}
                   </td>
                 </tr>
               ) : (
-                transactions.map((tx) => (
+                visibleTransactions.map((tx) => (
                   <tr key={tx.transactionId}>
                     <td className="code-block" style={{ fontSize: '0.8rem', padding: '4px 8px' }}>{tx.transactionId}</td>
                     <td className="code-block" style={{ fontSize: '0.8rem', padding: '4px 8px' }}>{tx.groupCredentialId || tx.credentialId}</td>
@@ -440,11 +456,11 @@ export default function VerifierDashboard({ account, showToast }) {
                       ) : tx.result === 'eligible' ? (
                         <span className="badge badge-success">ELIGIBLE</span>
                       ) : (
-                        <span className="badge badge-danger">NOT ELIGIBLE</span>
+                        <span className="badge badge-danger">{tx.result.replaceAll('_', ' ').toUpperCase()}</span>
                       )}
                     </td>
                     <td style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                      {new Date(tx.checkedAt).toLocaleTimeString()}
+                      {new Date(tx.checkedAt).toLocaleString()}
                     </td>
                   </tr>
                 ))

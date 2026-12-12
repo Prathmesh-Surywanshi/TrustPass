@@ -119,14 +119,14 @@ export default function LandingPage({ account }) {
         </button>
       </header>
 
+      {overview.error && <p role="alert">{overview.error}</p>}
       <section className="overview-stats">
-        <div className="stat-widget stat-widget-gradient">
+        {account.role === 'verifier' && <div className="stat-widget stat-widget-gradient">
           <div className="widget-icon"><ShieldCheck size={19} /></div>
-          <div className="widget-label">Network health</div>
-          <strong>{overview.loading ? '—' : health === null ? '—' : `${health}%`}</strong>
-          <div className="widget-foot"><span className="trend-up">Live</span> from audit ledger</div>
-          <div className="mini-line-chart"><i /><i /><i /><i /><i /><i /><i /></div>
-        </div>
+          <div className="widget-label">Checks with valid signatures</div>
+          <strong>{health === null ? '—' : `${health}%`}</strong>
+          <div className="widget-foot">{signatureChecks.length} completed checks with credentials</div>
+        </div>}
         <div className="stat-widget">
           <div className="widget-top"><div className="widget-icon icon-blue"><Building2 size={18} /></div><span className="widget-menu">•••</span></div>
           <div className="widget-label">Trusted issuers</div>
@@ -150,7 +150,7 @@ export default function LandingPage({ account }) {
       {account.role === 'verifier' && <section className="overview-grid">
         <div className="overview-panel activity-panel">
           <div className="panel-heading">
-            <div><h2>Verification activity</h2><p>Credential checks across the TrustPass network</p></div>
+            <div><h2>Verification activity</h2><p>Your checks over the last seven days</p></div>
             <button className="btn btn-secondary" onClick={() => navigate('/audit')}>View ledger <ArrowRight size={14} /></button>
           </div>
           <div className="activity-summary"><strong>{overview.loading ? '—' : overview.transactions.length}</strong><span><b>All recorded</b> verification transactions</span></div>
@@ -166,14 +166,12 @@ export default function LandingPage({ account }) {
         </div>
 
         <div className="overview-panel security-panel">
-          <div className="panel-heading"><div><h2>Network security</h2><p>Cryptographic integrity status</p></div><span className="live-dot">Live</span></div>
-          <div className="security-ring" style={{ background: `radial-gradient(circle at center, var(--bg-card) 58%, transparent 59%), conic-gradient(#4bc799 0 ${health || 0}%, #c9f0df ${health || 0}% 100%)` }}><div><strong>{health === null ? '—' : `${health}%`}</strong><span>{health === null ? 'No data' : 'Secure'}</span></div></div>
+          <div className="panel-heading"><div><h2>Verification outcomes</h2><p>Your recorded checks</p></div></div>
           <div className="security-list">
-            <div><LockKeyhole size={16} /><span>Ed25519 signatures</span><b>Active</b></div>
-            <div><Database size={16} /><span>GunDB peer storage</span><b>Connected</b></div>
-            <div><ShieldCheck size={16} /><span>Data integrity checks</span><b>Verified</b></div>
+            <div><ShieldCheck size={16} /><span>Checks with valid signatures</span><b>{validCount}</b></div>
+            <div><FileCheck2 size={16} /><span>Eligible single credentials</span><b>{overview.transactions.filter((tx) => tx.result === 'eligible').length}</b></div>
+            <div><Database size={16} /><span>Group checks</span><b>{overview.transactions.filter((tx) => tx.credentialType === 'issuer_group').length}</b></div>
           </div>
-          {overview.error && <p className="overview-error">{overview.error}</p>}
         </div>
       </section>}
 

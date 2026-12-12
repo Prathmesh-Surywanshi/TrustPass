@@ -228,7 +228,7 @@ test('API flows enforce role and profile ownership while supporting private cred
   assert.ok(issuerActivity.body.events.some((event) => event.action === 'credential_issued'));
   assert.ok(issuerActivity.body.events.every((event) => event.actorAccountId === issuerSignup.body.account.id));
 
-  await t.test('group verification counts credentials, scopes issuer data and records activity', async () => {
+  await t.test('group verification counts credentials, scopes issuer data and records activity', async (groupTest) => {
     const groupId = issuerProfile.body.issuer.groupCredentialId;
     const directory = await request('GET', '/api/issuer/list');
     assert.equal(directory.status, 200);
@@ -264,6 +264,21 @@ test('API flows enforce role and profile ownership while supporting private cred
     assert.deepEqual(group.body.summary, { totalCredentials: 4, verifiedCredentials: 3, eligibleCount: 1, invalidCredentials: 0, revokedCredentials: 1, missingFieldCount: 1 });
     const history = await request('GET', '/api/audit/mine', { cookie: verifierSignup.cookie });
     assert.ok(history.body.events.some((event) => event.action === 'issuer_group_verified' && event.subjectId === groupId));
+
+    await groupTest.test('issuer history and wallet details respect account boundaries', async () => {
+      const mine = await request('GET', '/api/issuer/credentials', { cookie: issuerSignup.cookie });
+      assert.equal(mine.status, 200);
+      assert.equal(mine.body.credentials.length, 4);
+      const revokedEntry = mine.body.credentials.find((record) => record.credentialId === credentialId);
+      assert.equal(revokedEntry.status, 'revoked');
+      assert.equal(Object.hasOwn(revokedEntry, 'data'), false);
+      const otherHistory = await request('GET', '/api/issuer/credentials', { cookie: otherSignup.cookie });
+      assert.deepEqual(otherHistory.body.credentials, []);
+      assert.equal((await request('GET', '/api/issuer/credentials', { cookie: holderCookie })).status, 403);
+      const wallet = await request('GET', '/api/holder/HOLDER-TEST001/credentials', { cookie: holderCookie });
+      assert.equal(wallet.body.holderDID, holderProfile.body.holder.holderDID);
+      assert.equal(wallet.body.credentials.find((record) => record.credentialId === credentialId).status, 'revoked');
+    });
 
     // Simulate an issuer profile saved before group IDs were introduced.
     await new Promise((resolve, reject) => gun.get('issuers').get('ISSUER-OTHER01').put({ groupCredentialId: null }, (ack) => ack.err ? reject(new Error(String(ack.err))) : resolve()));

@@ -7,7 +7,18 @@ console.log('--- STARTING TRUSTPASS CRYPTO INTEGRATION TEST ---');
 // 1. Generate KeyPair and DID
 const issuerKeys = generateKeyPair();
 console.log('✅ Generated Issuer DID:', issuerKeys.did);
-console.log('  Public Key DER hex length:', issuerKeys.publicKey.length);
+const assert = require('node:assert/strict');
+const { createPublicKey } = require('node:crypto');
+const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+assert.match(issuerKeys.did, /^did:key:z6Mk/);
+let decoded = 0n;
+for (const char of issuerKeys.did.slice('did:key:z'.length)) {
+  assert.ok(alphabet.includes(char));
+  decoded = decoded * 58n + BigInt(alphabet.indexOf(char));
+}
+const bytes = Buffer.from(decoded.toString(16), 'hex');
+assert.deepEqual(bytes.subarray(0, 2), Buffer.from([0xed, 0x01]));
+assert.equal(bytes.subarray(2).toString('base64url'), createPublicKey(issuerKeys.publicKey).export({ format: 'jwk' }).x);
 
 // 2. Hash Credential Payload
 const dataPayload = { name: 'Rahul Sharma', PCM: 89, rollNo: '2026-CS-101' };

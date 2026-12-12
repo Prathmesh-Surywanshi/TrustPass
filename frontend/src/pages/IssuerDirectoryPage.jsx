@@ -6,20 +6,19 @@ export default function IssuerDirectoryPage() {
   const [issuers, setIssuers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [order, setOrder] = useState('newest');
+  const [errorMessage, setErrorMessage] = useState('');
 
   const fetchIssuers = async () => {
     setLoading(true);
+    setErrorMessage('');
     try {
       const res = await getIssuersApi();
       if (res.success && res.issuers) {
-        // Sort newest first
-        const sorted = [...res.issuers].sort(
-          (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
-        );
-        setIssuers(sorted);
+        setIssuers(res.issuers);
       }
     } catch (e) {
-      console.error('Failed to fetch issuers:', e);
+      setErrorMessage('Could not load the issuer directory. Refresh to retry.');
     } finally {
       setLoading(false);
     }
@@ -34,7 +33,10 @@ export default function IssuerDirectoryPage() {
       iss.name?.toLowerCase().includes(search.toLowerCase()) ||
       iss.issuerId?.toLowerCase().includes(search.toLowerCase()) ||
       iss.issuerDID?.toLowerCase().includes(search.toLowerCase())
-  );
+  ).sort((a, b) => {
+    if (order === 'name') return (a.name || '').localeCompare(b.name || '');
+    return order === 'oldest' ? (a.createdAt || '').localeCompare(b.createdAt || '') : (b.createdAt || '').localeCompare(a.createdAt || '');
+  });
 
   return (
     <div>
@@ -96,6 +98,13 @@ export default function IssuerDirectoryPage() {
           />
         </div>
 
+        <div className="record-filters">
+          <select className="form-select" aria-label="Directory order" value={order} onChange={(e) => setOrder(e.target.value)}>
+            <option value="newest">Newest registered</option><option value="oldest">Oldest registered</option><option value="name">Issuer name A–Z</option>
+          </select>
+          {(search || order !== 'newest') && <button className="btn btn-secondary" onClick={() => { setSearch(''); setOrder('newest'); }}>Clear filters</button>}
+        </div>
+        {errorMessage && <p role="alert">{errorMessage}</p>}
         {loading ? (
           <div style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-secondary)' }}>
             <div style={{ marginBottom: 12, fontSize: '1.1rem' }}>Fetching from GunDB P2P node...</div>
@@ -156,17 +165,12 @@ export default function IssuerDirectoryPage() {
         <div className="grid-2" style={{ gap: 20 }}>
           <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.8 }}>
-              Each issuer generates an <strong>Ed25519 cryptographic keypair</strong> locally. 
-              The public key is encoded into a <code style={{ color: 'var(--accent-cyan)', fontFamily: 'var(--font-mono)' }}>did:key</code> identifier 
-              that is globally unique without requiring any central authority to issue it — 
-              a core principle of <strong>Self-Sovereign Identity (SSI)</strong>.
+              New issuer profiles encode the complete Ed25519 public key in their DID. Older profiles retain their original identifier.
             </p>
           </div>
           <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.8 }}>
-              The <strong>private key</strong> never leaves the issuer's local machine and is never stored in GunDB. 
-              Only the public key and DID are published here, enabling any verifier to 
-              <strong> independently validate signatures</strong> without contacting the issuer.
+              The backend keeps the signing key in its encrypted keystore. The directory publishes the issuer’s public key for signature verification.
             </p>
           </div>
         </div>

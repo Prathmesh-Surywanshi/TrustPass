@@ -25,6 +25,8 @@ export const registerIssuerApi = async (name, customId) => {
 
 export const getIssuerProfileApi = async () => (await axios.get(`${API_BASE}/issuer/profile`)).data;
 
+export const getIssuedCredentialsApi = async () => (await axios.get(`${API_BASE}/issuer/credentials`)).data;
+
 export const issueCredentialApi = async (payload) => {
   const res = await axios.post(`${API_BASE}/issuer/issue`, payload);
   return res.data;

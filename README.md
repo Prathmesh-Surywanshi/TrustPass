@@ -211,7 +211,7 @@ function generateKeyPair() {
 module.exports = { generateKeyPair };
 ```
 
-> Note: production `did:key` uses multibase/multicodec encoding of the raw public key. For the project demo, the simplified hex-based DID above is sufficient and easy to explain in your viva — just be upfront that it's a simplified implementation of the spec, not a full multicodec implementation.
+> The snippet above illustrates the original prototype. New profiles encode the complete Ed25519 public key with the Ed25519 multicodec prefix and base58btc. Previously registered profiles keep their saved identifiers. See [the current implementation](backend/crypto/keys.js).
 
 **Private key handling rule for the whole team:** private keys are generated once per issuer/holder and stored in a local `keystore.json` file on the backend server (or encrypted in browser storage for a more advanced version) — **never** pushed to GunDB or GitHub. Add `keystore.json` to `.gitignore` immediately.
 
@@ -365,6 +365,9 @@ Authentication uses an HTTP-only, same-site session cookie. Every state-changing
 | POST | `/api/auth/logout` | Signed-in account |
 | POST | `/api/issuer/register`, `/issue`, `/revoke` | Issuer; actions limited to the linked issuer profile |
 | GET | `/api/issuer/list` | Public issuer directory fields only |
+| GET | `/api/issuer/profile`, `/api/issuer/credentials` | Linked issuer profile, group ID, and the issuer’s credential history |
+| POST | `/api/verifier/verify-group` | Verifier-only aggregate rule check for an issuer group |
+| GET | `/api/verifier/credentials/:credentialId/fields` | Verifier-only list of selectable claim names |
 | POST | `/api/holder/register` | Holder; one profile linked to the signed-in account |
 | GET | `/api/holder/:holderId/credentials` | Holder; only the account's linked holder ID |
 | DELETE | `/api/holder/credential/:credentialId` | Holder; only credentials owned by that account |
@@ -405,7 +408,12 @@ The existing dashboard styling is retained. Users sign in once, then see only th
 3. Issue a credential to the Holder ID and save the credential ID to share.
 4. Create a Verifier account with its invitation code and sign in.
 5. Verify the credential with a rule such as `PCM >= 85`. Only the selected claim should be returned to the Verifier.
-6. Open My Activity in each account to see only that account's recorded actions.
+6. Use the issuer’s **Issued credentials** table to select a record for revocation. Refresh the holder wallet and verify again to see the updated status.
+7. Search issuer history and wallet by ID and filter by schema or status. In the verifier ledger, filter by result or target. In My Activity, filter by action. In the issuer directory, search by name, ID or DID and change the sort order.
+
+### Run the checks
+
+Run `npm ci` in both `backend` and `frontend` first. Run `npm test` in `backend` for API and cryptography tests. In `frontend`, run `npx playwright install chromium` once and then `npm run test:e2e` for the production-build browser workflow. Set `TRUSTPASS_BROWSER_CHANNEL=chrome` to use an installed Chrome. The browser test uses temporary storage and its own local server.
 
 ---
 

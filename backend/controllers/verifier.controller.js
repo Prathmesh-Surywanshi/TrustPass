@@ -1,4 +1,4 @@
-const { gun, getGunData, getGunCollection, getGroupRecords } = require('../db/gunSetup');
+const { gun, getGunData, getGunCollection } = require('../db/gunSetup');
 const { hashData } = require('../crypto/hash');
 const { verifySignature } = require('../crypto/sign');
 const { decryptCredentialData } = require('../crypto/credentialData');
@@ -103,62 +103,22 @@ async function verifyCredential(req, res) {
       verifySignature(revocationHash, credential.revocationSignature, issuer.publicKey)
     );
 
-    // 5. Evaluate Rule Engine
-    let result = 'not_eligible';
-    let ruleEvaluated = false;
+    let result;
     let actualValue = null;
-
-    if (isRevoked && !revocationValid) {
-      result = 'invalid_revocation_record';
-    } else if (isRevoked) {
-      result = 'revoked';
-    } else if (sigValid) {
-      if (ruleField && parsedData && Object.prototype.hasOwnProperty.call(parsedData, ruleField)) {
-        actualValue = parsedData[ruleField];
-        if (actualValue === null || ['object', 'undefined'].includes(typeof actualValue)) {
-          actualValue = null;
-          result = 'field_not_comparable';
-        } else {
-        const numActual = Number(actualValue);
-        const numRule = Number(ruleValue);
-        const actualIsNumeric = typeof actualValue === 'number' || (typeof actualValue === 'string' && actualValue.trim() !== '');
-        const ruleIsNumeric = typeof ruleValue === 'number' || (typeof ruleValue === 'string' && ruleValue.trim() !== '');
-        const bothNumeric = actualIsNumeric && ruleIsNumeric && Number.isFinite(numActual) && Number.isFinite(numRule);
-        const targetRule = bothNumeric ? numRule : String(ruleValue);
-        const targetActual = bothNumeric ? numActual : String(actualValue);
-
-        switch (ruleOperator) {
-          case '>=':
-            ruleEvaluated = bothNumeric && targetActual >= targetRule;
-            break;
-          case '==':
-            ruleEvaluated = targetActual === targetRule;
-            break;
-          case '<=':
-            ruleEvaluated = bothNumeric && targetActual <= targetRule;
-            break;
-          case '>':
-            ruleEvaluated = bothNumeric && targetActual > targetRule;
-            break;
-          case '<':
-            ruleEvaluated = bothNumeric && targetActual < targetRule;
-            break;
-          case '!=':
-            ruleEvaluated = targetActual !== targetRule;
-            break;
-          default:
-            return res.status(400).json({ success: false, error: 'Choose a supported comparison operator.' });
-        }
-
-        result = ruleEvaluated ? 'eligible' : 'not_eligible';
-        }
-      } else if (!ruleField) {
-        result = 'valid_credential_no_rule';
-      } else {
-        result = 'field_not_found';
-      }
-    } else {
+    if (!sigValid) {
       result = tampered ? 'tampered_data' : 'invalid_signature';
+    } else if (isRevoked) {
+      result = revocationValid ? 'revoked' : 'invalid_revocation_record';
+    } else if (!Object.hasOwn(parsedData, ruleField)) {
+      result = 'field_not_found';
+    } else {
+      const comparison = compareClaim(parsedData[ruleField], ruleOperator, ruleValue);
+      if (comparison === null) {
+        result = 'field_not_comparable';
+      } else {
+        actualValue = parsedData[ruleField];
+        result = comparison ? 'eligible' : 'not_eligible';
+      }
     }
 
     // 6. Record Transparent Transaction Log
@@ -237,13 +197,13 @@ async function verifyIssuerGroup(req, res) {
 
     const groupId = groupCredentialId.trim().toUpperCase();
     const field = ruleField.trim();
-    const issuers = await getGroupRecords('issuers');
+    const issuers = await getGunCollection('issuers');
     const issuer = issuers.find((item) => String(item.groupCredentialId || '').toUpperCase() === groupId);
     if (!issuer || !issuer.publicKey) {
       return res.status(404).json({ success: false, error: 'No issuer was found for that group credential ID.' });
     }
 
-    const allCredentials = await getGroupRecords('credentials');
+    const allCredentials = await getGunCollection('credentials');
     const credentials = allCredentials.filter((item) => item.issuerId === issuer.issuerId);
     const summary = { totalCredentials: credentials.length, verifiedCredentials: 0, eligibleCount: 0, invalidCredentials: 0, revokedCredentials: 0, missingFieldCount: 0 };
 

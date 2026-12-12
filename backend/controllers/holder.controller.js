@@ -49,7 +49,9 @@ async function getHolderCredentials(req, res) {
     if (!req.user.entityId || req.user.entityId !== holderId) {
       return res.status(403).json({ success: false, error: 'You can only access credentials linked to your account.' });
     }
-    const allCreds = await getGunCollection('credentials');
+    const [allCreds, profile] = await Promise.all([
+      getGunCollection('credentials'), getGunData('holders', holderId),
+    ]);
 
     const holderCreds = allCreds
       .filter((cred) => cred.holderId === holderId)
@@ -58,13 +60,15 @@ async function getHolderCredentials(req, res) {
         return {
           ...cred,
           data: parsedData,
+          status: cred.revocationSignature ? 'revoked' : cred.status,
         };
       });
 
     return res.json({
       success: true,
       holderId,
-      credentials: holderCreds,
+      holderDID: profile?.holderDID || null,
+      credentials: holderCreds.sort((a, b) => (b.issuedAt || '').localeCompare(a.issuedAt || '')),
     });
   } catch (err) {
     console.error('Error fetching holder credentials:', err);

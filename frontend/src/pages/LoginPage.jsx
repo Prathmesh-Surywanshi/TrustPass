@@ -49,7 +49,7 @@ export default function LoginPage({ onAuthenticated }) {
             </label>
           )}
           <label className="form-group"><span className="form-label">ROLE</span>
-            <select className="form-select" value={role} onChange={(event) => setRole(event.target.value)}>
+            <select aria-label="Role" className="form-select" value={role} onChange={(event) => setRole(event.target.value)}>
               {Object.entries(roleLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
             </select>
           </label>

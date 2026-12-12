@@ -168,6 +168,21 @@ async function issueCredential(req, res) {
   }
 }
 
+async function getIssuedCredentials(req, res) {
+  if (!req.user.entityId) return res.json({ success: true, credentials: [] });
+  try {
+    const records = await getGunCollection('credentials');
+    const credentials = records.filter((record) => record.issuerId === req.user.entityId)
+      .map(({ credentialId, holderId, schemaType, status, revocationSignature, issuedAt }) => ({
+        credentialId, holderId, schemaType, status: revocationSignature ? 'revoked' : status, issuedAt,
+      }))
+      .sort((a, b) => (b.issuedAt || '').localeCompare(a.issuedAt || ''));
+    return res.json({ success: true, credentials });
+  } catch (error) {
+    return res.status(503).json({ success: false, error: 'Issued credentials could not be loaded.' });
+  }
+}
+
 async function getIssuers(req, res) {
   try {
     const issuers = await getGunCollection('issuers');
@@ -221,5 +236,5 @@ async function revokeCredential(req, res) {
   }
 }
 
-module.exports = { registerIssuer, getIssuerProfile, issueCredential, getIssuers, revokeCredential };
+module.exports = { registerIssuer, getIssuerProfile, getIssuedCredentials, issueCredential, getIssuers, revokeCredential };
 
