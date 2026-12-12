@@ -102,8 +102,9 @@ export default function LandingPage({ account }) {
     const today = new Date();
     return checkedAt.toDateString() === today.toDateString();
   }).length;
-  const validCount = overview.transactions.filter((transaction) => transaction.signatureValid && !transaction.tampered).length;
-  const health = overview.transactions.length ? Math.round((validCount / overview.transactions.length) * 100) : null;
+  const signatureChecks = overview.transactions.filter((transaction) => transaction.credentialType !== 'issuer_group' || transaction.totalCredentials > 0);
+  const validCount = signatureChecks.filter((transaction) => transaction.signatureValid && !transaction.tampered).length;
+  const health = signatureChecks.length ? Math.round((validCount / signatureChecks.length) * 100) : null;
 
   return (
     <div className="overview-page">

@@ -6,7 +6,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
   // Issuer Registration State
   const [issuerCustomId, setIssuerCustomId] = useState('');
   const [registeredIssuer, setRegisteredIssuer] = useState(null);
-  const [groupIdCopied, setGroupIdCopied] = useState(false);
+  const [profileError, setProfileError] = useState('');
 
   // Issue Credential State
   const [selectedIssuerId, setSelectedIssuerId] = useState(account.entityId || '');
@@ -21,7 +21,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
 
   const [createdCred, setCreatedCred] = useState(null);
   const [loading, setLoading] = useState(false);
-  const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState('');
 
   useEffect(() => {
     setSelectedIssuerId(account.entityId || '');
@@ -30,9 +30,12 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
   useEffect(() => {
     if (!account.entityId) return;
     let active = true;
+    setProfileError('');
     getIssuerProfileApi().then((response) => {
       if (active && response.issuer) setRegisteredIssuer(response.issuer);
-    }).catch(() => {});
+    }).catch((error) => {
+      if (active) setProfileError(error.response?.data?.error || 'Could not load your group ID. Refresh to retry.');
+    });
     return () => { active = false; };
   }, [account.entityId]);
 
@@ -196,10 +199,14 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
     }
   };
 
-  const copyToClipboard = (text) => {
-    navigator.clipboard.writeText(text);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+  const copyToClipboard = async (text) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(text);
+      setTimeout(() => setCopiedId((current) => current === text ? '' : current), 2000);
+    } catch {
+      showToast('Copy failed', 'Select the displayed ID and copy it manually.', 'error');
+    }
   };
 
   return (
@@ -266,12 +273,10 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
               <div style={{ marginBottom: 12 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Stable Group Credential ID (share with verifiers):</span>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
-                  <span className="code-block" style={{ display: 'inline-block', padding: '6px 10px' }}>{registeredIssuer?.groupCredentialId || 'Loading group ID...'}</span>
-                  <button type="button" className="btn btn-secondary" disabled={!registeredIssuer?.groupCredentialId} onClick={() => {
-                    copyToClipboard(registeredIssuer.groupCredentialId);
-                    setGroupIdCopied(true);
-                    setTimeout(() => setGroupIdCopied(false), 2000);
-                  }}><Copy size={14} />{groupIdCopied ? 'Copied' : 'Copy Group ID'}</button>
+                  <span className="code-block" style={{ display: 'inline-block', padding: '6px 10px' }}>{registeredIssuer?.groupCredentialId || profileError || 'Loading group ID...'}</span>
+                  <button type="button" className="btn btn-secondary" disabled={!registeredIssuer?.groupCredentialId} onClick={() => copyToClipboard(registeredIssuer.groupCredentialId)}>
+                    <Copy size={14} />{copiedId === registeredIssuer?.groupCredentialId ? 'Copied' : 'Copy Group ID'}
+                  </button>
                 </div>
                 <small style={{ color: 'var(--text-muted)' }}>This ID stays the same as you add students. Verifiers can use it to check aggregate eligibility across your issuer credentials.</small>
               </div>
@@ -424,7 +429,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
             </h2>
             <button className="btn btn-secondary" onClick={() => copyToClipboard(createdCred.credentialId)}>
               <Copy size={16} />
-              {copied ? 'Copied ID!' : 'Copy Credential ID'}
+              {copiedId === createdCred.credentialId ? 'Copied ID!' : 'Copy Credential ID'}
             </button>
           </div>
 

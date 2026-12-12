@@ -74,6 +74,27 @@ function getGunCollection(nodePath) {
   });
 }
 
+// Group totals need every linked record. A quiet period in a map stream can
+// occur between records, so enumerate the collection node before reading them.
+async function getGroupRecords(collection) {
+  function read(node) {
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Group data read timed out.')), 5000);
+      node.once((data) => {
+        clearTimeout(timeout);
+        resolve(data);
+      });
+    });
+  }
+
+  const root = gunInstance.get(collection);
+  const index = await read(root);
+  const keys = Object.keys(index || {}).filter((key) => key !== '_' && index[key] != null);
+  const records = await Promise.all(keys.map((key) => read(root.get(key))));
+  if (records.some((record) => !record)) throw new Error('Group data changed during verification. Retry the check.');
+  return records;
+}
+
 function closeGunServer() {
   return new Promise((resolve) => {
     if (!gunWebServer || !gunWebServer.listening) return resolve();
@@ -81,4 +102,4 @@ function closeGunServer() {
   });
 }
 
-module.exports = { gun: gunInstance, getGunData, getGunCollection, closeGunServer };
+module.exports = { gun: gunInstance, getGunData, getGunCollection, getGroupRecords, closeGunServer };

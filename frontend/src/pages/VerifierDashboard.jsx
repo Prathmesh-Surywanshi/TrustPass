@@ -189,10 +189,10 @@ export default function VerifierDashboard({ account, showToast }) {
         </div>
 
         <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
-          <button type="button" className={`btn ${targetMode === 'credential' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => {
+          <button type="button" disabled={loading} className={`btn ${targetMode === 'credential' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => {
             setTargetMode('credential'); setCredentialId(''); setRuleField(''); setVerifyResult(null); setMsg({ type: '', text: '' });
           }}>Single Credential</button>
-          <button type="button" className={`btn ${targetMode === 'group' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => {
+          <button type="button" disabled={loading} className={`btn ${targetMode === 'group' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => {
             setTargetMode('group'); setCredentialId(''); setRuleField(''); setVerifyResult(null); setMsg({ type: '', text: '' });
           }}>Issuer Group</button>
         </div>
@@ -208,7 +208,8 @@ export default function VerifierDashboard({ account, showToast }) {
                   value={credentialId}
                   onChange={(e) => {
                     setCredentialId(e.target.value);
-                    setRuleField('');
+                    if (targetMode === 'credential') setRuleField('');
+                    setVerifyResult(null);
                     setMsg({ type: '', text: '' });
                   }}
                   placeholder={targetMode === 'group' ? 'e.g. GROUP-0123ABCD...' : 'e.g. CRED-A1B2C3D4'}
@@ -297,17 +298,17 @@ export default function VerifierDashboard({ account, showToast }) {
 
       {/* Verification Result Display */}
       {verifyResult?.transaction?.credentialType === 'issuer_group' && (
-        <div className="result-box eligible" style={{ marginTop: 24 }}>
-          <div className="result-title"><CheckCircle2 size={30} color="var(--accent-emerald)" /><span style={{ color: 'var(--accent-emerald)' }}>ISSUER GROUP VERIFICATION COMPLETE</span></div>
+        <div className="glass-panel" style={{ marginTop: 24 }}>
+          <h2 className="panel-title"><SearchCheck size={24} />Issuer group results</h2>
           <p style={{ margin: '12px 0' }}>{verifyResult.verificationDetails.issuerName} · {verifyResult.transaction.ruleApplied}</p>
           <div className="grid-2" style={{ marginTop: 16 }}>
-            <div><strong>Eligible students:</strong> <span className="code-block">{verifyResult.summary.eligibleCount}</span></div>
+            <div><strong>Eligible credentials:</strong> <span className="code-block">{verifyResult.summary.eligibleCount}</span></div>
             <div><strong>Credentials verified:</strong> <span className="code-block">{verifyResult.summary.verifiedCredentials} / {verifyResult.summary.totalCredentials}</span></div>
             <div><strong>Revoked credentials:</strong> <span className="code-block">{verifyResult.summary.revokedCredentials}</span></div>
             <div><strong>Invalid or tampered:</strong> <span className="code-block">{verifyResult.summary.invalidCredentials}</span></div>
             <div><strong>Credentials missing this claim:</strong> <span className="code-block">{verifyResult.summary.missingFieldCount}</span></div>
           </div>
-          <p style={{ marginTop: 12, color: 'var(--text-secondary)' }}>The group ID is stable. Newly issued credentials from this issuer are included in the next verification.</p>
+          {verifyResult.summary.totalCredentials === 0 && <p>This issuer has no credentials to verify.</p>}
           <small>Transaction {verifyResult.transaction.transactionId} · {new Date(verifyResult.transaction.checkedAt).toLocaleString()}</small>
         </div>
       )}
@@ -425,7 +426,9 @@ export default function VerifierDashboard({ account, showToast }) {
                     <td>{tx.verifierName}</td>
                     <td><span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>{tx.ruleApplied}</span></td>
                     <td>
-                      {tx.signatureValid ? (
+                      {tx.credentialType === 'issuer_group' && tx.totalCredentials === 0 ? (
+                        <span className="badge badge-info">NO CREDENTIALS</span>
+                      ) : tx.signatureValid ? (
                         <span className="badge badge-success">VALID</span>
                       ) : (
                         <span className="badge badge-danger">INVALID</span>

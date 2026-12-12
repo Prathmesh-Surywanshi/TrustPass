@@ -227,4 +227,51 @@ test('API flows enforce role and profile ownership while supporting private cred
   assert.equal(issuerActivity.status, 200);
   assert.ok(issuerActivity.body.events.some((event) => event.action === 'credential_issued'));
   assert.ok(issuerActivity.body.events.every((event) => event.actorAccountId === issuerSignup.body.account.id));
+
+  await t.test('group verification counts credentials, scopes issuer data and records activity', async () => {
+    const groupId = issuerProfile.body.issuer.groupCredentialId;
+    const directory = await request('GET', '/api/issuer/list');
+    assert.equal(directory.status, 200);
+    assert.ok(directory.body.issuers.some((issuer) => issuer.issuerId === 'ISSUER-TEST001'));
+    assert.ok(directory.body.issuers.every((issuer) => !Object.hasOwn(issuer, 'groupCredentialId')));
+    const profile = await request('GET', '/api/issuer/profile', { cookie: issuerSignup.cookie });
+    assert.equal(profile.body.issuer.groupCredentialId, groupId);
+
+    async function checkGroup(id, cookie = verifierSignup.cookie) {
+      return request('POST', '/api/verifier/verify-group', {
+        cookie, body: { groupCredentialId: id, ruleField: ' PCM ', ruleOperator: '>=', ruleValue: 85 },
+      });
+    }
+    assert.equal((await checkGroup(groupId, holderCookie)).status, 403);
+    const otherSignup = await request('POST', '/api/auth/register', {
+      body: { email: 'group-issuer@example.test', name: 'Other College', password: 'long secure phrase 48', role: 'issuer', inviteCode: 'issuer-invite-for-tests' },
+    });
+    const other = await request('POST', '/api/issuer/register', { cookie: otherSignup.cookie, body: { customId: 'ISSUER-OTHER01' } });
+    const empty = await checkGroup(other.body.issuer.groupCredentialId);
+    assert.equal(empty.status, 200);
+    assert.equal(empty.body.summary.totalCredentials, 0);
+    assert.equal(empty.body.transaction.signatureValid, false);
+
+    for (const data of [{ PCM: 85 }, { PCM: 84 }, { degree: 'BSc' }]) {
+      const issued = await request('POST', '/api/issuer/issue', {
+        cookie: issuerSignup.cookie,
+        body: { issuerId: 'ISSUER-TEST001', holderId: 'HOLDER-TEST001', schemaType: 'custom', data },
+      });
+      assert.equal(issued.status, 200);
+    }
+    const group = await checkGroup(groupId.toLowerCase());
+    assert.equal(group.status, 200);
+    assert.deepEqual(group.body.summary, { totalCredentials: 4, verifiedCredentials: 3, eligibleCount: 1, invalidCredentials: 0, revokedCredentials: 1, missingFieldCount: 1 });
+    const history = await request('GET', '/api/audit/mine', { cookie: verifierSignup.cookie });
+    assert.ok(history.body.events.some((event) => event.action === 'issuer_group_verified' && event.subjectId === groupId));
+
+    // Simulate an issuer profile saved before group IDs were introduced.
+    await new Promise((resolve, reject) => gun.get('issuers').get('ISSUER-OTHER01').put({ groupCredentialId: null }, (ack) => ack.err ? reject(new Error(String(ack.err))) : resolve()));
+    const readProfile = () => request('GET', '/api/issuer/profile', { cookie: otherSignup.cookie });
+    const [first, second] = await Promise.all([readProfile(), readProfile()]);
+    assert.match(first.body.issuer.groupCredentialId, /^GROUP-[A-F0-9]{32}$/);
+    assert.equal(second.body.issuer.groupCredentialId, first.body.issuer.groupCredentialId);
+    assert.equal((await readProfile()).body.issuer.groupCredentialId, first.body.issuer.groupCredentialId);
+    assert.equal((await checkGroup(first.body.issuer.groupCredentialId)).body.summary.totalCredentials, 0);
+  });
 });

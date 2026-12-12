@@ -1,4 +1,4 @@
-const { gun, getGunData, getGunCollection } = require('../db/gunSetup');
+const { gun, getGunData, getGunCollection, getGroupRecords } = require('../db/gunSetup');
 const { hashData } = require('../crypto/hash');
 const { verifySignature } = require('../crypto/sign');
 const { decryptCredentialData } = require('../crypto/credentialData');
@@ -236,13 +236,14 @@ async function verifyIssuerGroup(req, res) {
     }
 
     const groupId = groupCredentialId.trim().toUpperCase();
-    const issuers = await getGunCollection('issuers');
+    const field = ruleField.trim();
+    const issuers = await getGroupRecords('issuers');
     const issuer = issuers.find((item) => String(item.groupCredentialId || '').toUpperCase() === groupId);
     if (!issuer || !issuer.publicKey) {
       return res.status(404).json({ success: false, error: 'No issuer was found for that group credential ID.' });
     }
 
-    const allCredentials = await getGunCollection('credentials');
+    const allCredentials = await getGroupRecords('credentials');
     const credentials = allCredentials.filter((item) => item.issuerId === issuer.issuerId);
     const summary = { totalCredentials: credentials.length, verifiedCredentials: 0, eligibleCount: 0, invalidCredentials: 0, revokedCredentials: 0, missingFieldCount: 0 };
 
@@ -290,11 +291,11 @@ async function verifyIssuerGroup(req, res) {
       }
 
       summary.verifiedCredentials += 1;
-      if (!Object.prototype.hasOwnProperty.call(data, ruleField)) {
+      if (!Object.prototype.hasOwnProperty.call(data, field)) {
         summary.missingFieldCount += 1;
         continue;
       }
-      if (compareClaim(data[ruleField], ruleOperator, ruleValue) === true) summary.eligibleCount += 1;
+      if (compareClaim(data[field], ruleOperator, ruleValue) === true) summary.eligibleCount += 1;
     }
 
     const transactionId = 'TXN-' + randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase();
@@ -307,7 +308,7 @@ async function verifyIssuerGroup(req, res) {
       verifierName: req.user.name,
       verifierAccountId: req.user.id,
       ruleApplied: `${ruleField.trim()} ${ruleOperator} ${String(ruleValue).slice(0, 200)}`,
-      signatureValid: summary.invalidCredentials === 0,
+      signatureValid: summary.totalCredentials > 0 && summary.invalidCredentials === 0,
       result: 'group_verified',
       ...summary,
       checkedAt: new Date().toISOString(),

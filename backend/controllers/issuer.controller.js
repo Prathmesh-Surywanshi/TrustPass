@@ -4,7 +4,7 @@ const { hashData } = require('../crypto/hash');
 const { signHash } = require('../crypto/sign');
 const { encryptCredentialData } = require('../crypto/credentialData');
 const { savePrivateKey, getPrivateKey } = require('../db/keystore');
-const { randomUUID } = require('crypto');
+const { createHash, randomUUID } = require('crypto');
 const { setAccountEntity } = require('../auth/authStore');
 const { recordAuditEvent } = require('../audit/auditLog');
 
@@ -52,10 +52,17 @@ async function getIssuerProfile(req, res) {
     const issuer = await getGunData('issuers', req.user.entityId);
     if (!issuer) return res.status(404).json({ success: false, error: 'Issuer profile was not found.' });
 
-    // Backfill old issuer records once, keeping the generated group ID stable thereafter.
+    // Concurrent first reads of a legacy profile must return the same shareable ID.
     if (!issuer.groupCredentialId) {
-      issuer.groupCredentialId = `GROUP-${randomUUID().replace(/-/g, '').toUpperCase()}`;
-      gun.get('issuers').get(issuer.issuerId).put({ groupCredentialId: issuer.groupCredentialId });
+      const suffix = createHash('sha256').update(`issuer-group:${req.user.id}:${issuer.issuerId}`).digest('hex').slice(0, 32);
+      const groupCredentialId = `GROUP-${suffix.toUpperCase()}`;
+      await new Promise((resolve, reject) => {
+        gun.get('issuers').get(issuer.issuerId).put({ groupCredentialId }, (ack) => {
+          if (ack.err) reject(new Error(String(ack.err)));
+          else resolve();
+        });
+      });
+      return res.json({ success: true, issuer: { ...issuer, groupCredentialId } });
     }
     return res.json({ success: true, issuer });
   } catch (err) {
@@ -164,7 +171,10 @@ async function issueCredential(req, res) {
 async function getIssuers(req, res) {
   try {
     const issuers = await getGunCollection('issuers');
-    return res.json({ success: true, issuers });
+    const directory = issuers.map(({ issuerId, issuerDID, name, publicKey, createdAt }) => ({
+      issuerId, issuerDID, name, publicKey, createdAt,
+    }));
+    return res.json({ success: true, issuers: directory });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }

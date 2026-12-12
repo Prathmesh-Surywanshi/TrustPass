@@ -23,7 +23,7 @@ export default function AuditLedgerPage() {
 
   const filteredEvents = events.filter((event) => [event.eventId, event.action, event.subjectId, event.subjectType]
     .some((value) => String(value || '').toLowerCase().includes(searchTerm.toLowerCase())));
-  const verificationCount = events.filter((event) => event.action === 'credential_verified').length;
+  const verificationCount = events.filter((event) => ['credential_verified', 'issuer_group_verified'].includes(event.action)).length;
   const issuanceCount = events.filter((event) => event.action === 'credential_issued').length;
   const changeCount = events.filter((event) => ['credential_revoked', 'credential_deleted'].includes(event.action)).length;
 
