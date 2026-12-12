@@ -204,6 +204,130 @@ async function verifyCredential(req, res) {
   }
 }
 
+function compareClaim(actualValue, ruleOperator, ruleValue) {
+  if (actualValue === null || ['object', 'undefined'].includes(typeof actualValue)) return null;
+  const numActual = Number(actualValue);
+  const numRule = Number(ruleValue);
+  const actualNumeric = typeof actualValue === 'number' || (typeof actualValue === 'string' && actualValue.trim() !== '');
+  const ruleNumeric = typeof ruleValue === 'number' || (typeof ruleValue === 'string' && String(ruleValue).trim() !== '');
+  const numeric = actualNumeric && ruleNumeric && Number.isFinite(numActual) && Number.isFinite(numRule);
+  const left = numeric ? numActual : String(actualValue);
+  const right = numeric ? numRule : String(ruleValue);
+  if (['>', '<', '>=', '<='].includes(ruleOperator) && !numeric) return null;
+  switch (ruleOperator) {
+    case '>': return left > right;
+    case '<': return left < right;
+    case '>=': return left >= right;
+    case '<=': return left <= right;
+    case '==': return left === right;
+    case '!=': return left !== right;
+    default: return null;
+  }
+}
+
+async function verifyIssuerGroup(req, res) {
+  try {
+    const { groupCredentialId, ruleField, ruleOperator, ruleValue } = req.body || {};
+    if (typeof groupCredentialId !== 'string' || !/^GROUP-[A-Z0-9]{32}$/i.test(groupCredentialId.trim())) {
+      return res.status(400).json({ success: false, error: 'A valid issuer group credential ID is required.' });
+    }
+    if (typeof ruleField !== 'string' || !ruleField.trim() || !['>=', '==', '<=', '>', '<', '!='].includes(ruleOperator) || !['string', 'number'].includes(typeof ruleValue) || String(ruleValue).trim() === '' || String(ruleValue).length > 200) {
+      return res.status(400).json({ success: false, error: 'Provide a field, supported comparison operator, and threshold.' });
+    }
+
+    const groupId = groupCredentialId.trim().toUpperCase();
+    const issuers = await getGunCollection('issuers');
+    const issuer = issuers.find((item) => String(item.groupCredentialId || '').toUpperCase() === groupId);
+    if (!issuer || !issuer.publicKey) {
+      return res.status(404).json({ success: false, error: 'No issuer was found for that group credential ID.' });
+    }
+
+    const allCredentials = await getGunCollection('credentials');
+    const credentials = allCredentials.filter((item) => item.issuerId === issuer.issuerId);
+    const summary = { totalCredentials: credentials.length, verifiedCredentials: 0, eligibleCount: 0, invalidCredentials: 0, revokedCredentials: 0, missingFieldCount: 0 };
+
+    for (const credential of credentials) {
+      let data;
+      try { data = decryptCredentialData(credential.data); } catch {
+        summary.invalidCredentials += 1;
+        continue;
+      }
+      if (!data || typeof data !== 'object' || Array.isArray(data)) {
+        summary.invalidCredentials += 1;
+        continue;
+      }
+
+      const signedPayload = {
+        credentialId: credential.credentialId,
+        issuerId: credential.issuerId,
+        holderId: credential.holderId,
+        schemaType: credential.schemaType,
+        issuedAt: credential.issuedAt,
+        data,
+      };
+      const tampered = hashData(signedPayload) !== credential.dataHash;
+      const signatureValid = !tampered && verifySignature(credential.dataHash, credential.signature, issuer.publicKey);
+      const isRevoked = credential.status === 'revoked' || Boolean(credential.revocationSignature);
+      const revocationHash = credential.revocationSignature && hashData({
+        credentialId: credential.credentialId,
+        issuerId: credential.revocationIssuerId,
+        status: 'revoked',
+        revokedAt: credential.revokedAt,
+      });
+      const revocationValid = isRevoked && Boolean(
+        credential.revocationIssuerId === credential.issuerId && credential.revocationSignature &&
+        verifySignature(revocationHash, credential.revocationSignature, issuer.publicKey)
+      );
+
+      if (!signatureValid) {
+        summary.invalidCredentials += 1;
+        continue;
+      }
+      if (isRevoked) {
+        if (revocationValid) summary.revokedCredentials += 1;
+        else summary.invalidCredentials += 1;
+        continue;
+      }
+
+      summary.verifiedCredentials += 1;
+      if (!Object.prototype.hasOwnProperty.call(data, ruleField)) {
+        summary.missingFieldCount += 1;
+        continue;
+      }
+      if (compareClaim(data[ruleField], ruleOperator, ruleValue) === true) summary.eligibleCount += 1;
+    }
+
+    const transactionId = 'TXN-' + randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase();
+    const transaction = {
+      transactionId,
+      credentialId: groupId,
+      groupCredentialId: groupId,
+      credentialType: 'issuer_group',
+      issuerId: issuer.issuerId,
+      verifierName: req.user.name,
+      verifierAccountId: req.user.id,
+      ruleApplied: `${ruleField.trim()} ${ruleOperator} ${String(ruleValue).slice(0, 200)}`,
+      signatureValid: summary.invalidCredentials === 0,
+      result: 'group_verified',
+      ...summary,
+      checkedAt: new Date().toISOString(),
+    };
+    gun.get('transactions').get(transactionId).put(transaction);
+    gun.get('verifier_transactions').get(req.user.id).get(transactionId).put(transaction);
+    recordAuditEvent(req.user, 'issuer_group_verified', 'issuer_group', groupId);
+
+    return res.json({
+      success: true,
+      transaction,
+      verificationDetails: { groupCredentialId: groupId, issuerId: issuer.issuerId, issuerName: issuer.name, ruleField: ruleField.trim(), ruleOperator, ruleValue },
+      summary,
+    });
+  } catch (err) {
+    console.error('Error verifying issuer group:', err);
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
+  }
+}
+
 async function getTransactions(req, res) {
   try {
     const { credentialId } = req.params;
@@ -225,4 +349,4 @@ async function getTransactions(req, res) {
   }
 }
 
-module.exports = { verifyCredential, getTransactions, getCredentialFields };
+module.exports = { verifyCredential, verifyIssuerGroup, getTransactions, getCredentialFields };
