@@ -2,41 +2,52 @@ const { gun, getGunData, getGunCollection } = require('../db/gunSetup');
 const { generateKeyPair } = require('../crypto/keys');
 const { hashData } = require('../crypto/hash');
 const { signHash } = require('../crypto/sign');
+const { encryptCredentialData } = require('../crypto/credentialData');
 const { savePrivateKey, getPrivateKey } = require('../db/keystore');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
+const { setAccountEntity } = require('../auth/authStore');
+const { recordAuditEvent } = require('../audit/auditLog');
 
 async function registerIssuer(req, res) {
   try {
-    const { name, customId } = req.body;
-    const issuerId = customId || 'ISSUER-' + uuidv4().slice(0, 6).toUpperCase();
+    if (req.user.entityId) return res.status(409).json({ success: false, error: 'This account already has an issuer profile.' });
+    const customId = String(req.body?.customId || '').trim().toUpperCase();
+    if (customId && !/^ISSUER-[A-Z0-9]{3,24}$/.test(customId)) {
+      return res.status(400).json({ success: false, error: 'Issuer ID must use the format ISSUER-XXXXXXXX.' });
+    }
+    const issuerId = customId || 'ISSUER-' + randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+    if (await getGunData('issuers', issuerId)) return res.status(409).json({ success: false, error: 'That Issuer ID is already in use.' });
     const { did, publicKey, privateKey } = generateKeyPair();
 
     savePrivateKey(issuerId, privateKey);
 
     const issuerObj = {
       issuerId,
-      name: name || 'Default University',
+      name: req.user.name,
       issuerDID: did,
       publicKey,
       createdAt: new Date().toISOString(),
     };
 
     gun.get('issuers').get(issuerId).put(issuerObj);
+    const account = setAccountEntity(req.user.id, issuerId);
+    recordAuditEvent(req.user, 'issuer_profile_created', 'issuer', issuerId);
 
     return res.json({
       success: true,
       message: 'Issuer registered successfully',
       issuer: issuerObj,
+      account,
     });
   } catch (err) {
     console.error('Error registering issuer:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
 
 async function issueCredential(req, res) {
   try {
-    const { issuerId, holderId, schemaType, data, issuerPrivateKey } = req.body;
+    const { issuerId, holderId, schemaType, data } = req.body || {};
 
     if (!issuerId || !holderId || !data) {
       return res.status(400).json({
@@ -45,7 +56,28 @@ async function issueCredential(req, res) {
       });
     }
 
-    const parsedData = typeof data === 'string' ? JSON.parse(data) : data;
+    if (!req.user.entityId || req.user.entityId !== issuerId) {
+      return res.status(403).json({ success: false, error: 'You can only issue credentials for your linked issuer profile.' });
+    }
+    if (!(await getGunData('holders', holderId))) {
+      return res.status(404).json({ success: false, error: 'The selected holder profile was not found.' });
+    }
+
+    let parsedData = data;
+    if (typeof data === 'string') {
+      try { parsedData = JSON.parse(data); } catch {
+        return res.status(400).json({ success: false, error: 'Credential data must be valid JSON.' });
+      }
+    }
+    if (!parsedData || typeof parsedData !== 'object' || Array.isArray(parsedData) || Object.keys(parsedData).length > 40) {
+      return res.status(400).json({ success: false, error: 'Credential data must be an object with no more than 40 fields.' });
+    }
+    const hasUnsafeKey = (value, depth = 0) => {
+      if (depth > 10) return true;
+      if (!value || typeof value !== 'object') return false;
+      return Object.keys(value).some((key) => ['__proto__', 'prototype', 'constructor'].includes(key) || hasUnsafeKey(value[key], depth + 1));
+    };
+    if (hasUnsafeKey(parsedData)) return res.status(400).json({ success: false, error: 'Credential data contains a reserved field name.' });
     const resolvedSchema = schemaType || 'marksheet';
 
     // Strict Schema Validation
@@ -53,7 +85,10 @@ async function issueCredential(req, res) {
       if (!parsedData.name || typeof parsedData.name !== 'string') {
         return res.status(400).json({ success: false, error: 'Schema validation failed: marksheet requires a string "name" field.' });
       }
-      if (parsedData.PCM === undefined || typeof Number(parsedData.PCM) !== 'number' || isNaN(Number(parsedData.PCM))) {
+      const pcmValue = parsedData.PCM;
+      const score = Number(pcmValue);
+      const validScoreType = typeof pcmValue === 'number' || (typeof pcmValue === 'string' && pcmValue.trim() !== '');
+      if (!validScoreType || !Number.isFinite(score) || score < 0 || score > 100) {
         return res.status(400).json({ success: false, error: 'Schema validation failed: marksheet requires a numeric "PCM" field.' });
       }
     } else if (resolvedSchema === 'degree') {
@@ -63,33 +98,35 @@ async function issueCredential(req, res) {
     }
 
     // Resolve private key
-    const privKey = issuerPrivateKey || getPrivateKey(issuerId);
+    const privKey = getPrivateKey(issuerId);
     if (!privKey) {
       return res.status(400).json({
         success: false,
-        error: `Private key for issuer '${issuerId}' not found in local keystore and not provided in request.`,
+        error: 'Signing key is unavailable. Contact the issuer administrator.',
       });
     }
 
-    const credentialId = 'CRED-' + uuidv4().slice(0, 8).toUpperCase();
-
-    const dataHash = hashData(parsedData);
+    const credentialId = 'CRED-' + randomUUID().replace(/-/g, '').toUpperCase();
+    const issuedAt = new Date().toISOString();
+    const signedPayload = { credentialId, issuerId, holderId, schemaType: resolvedSchema, issuedAt, data: parsedData };
+    const dataHash = hashData(signedPayload);
     const signature = signHash(dataHash, privKey);
 
     const credentialRecord = {
       credentialId,
       issuerId,
       holderId,
-      schemaType: schemaType || 'marksheet',
-      data: JSON.stringify(parsedData),
+      schemaType: resolvedSchema,
+      data: JSON.stringify(encryptCredentialData(parsedData)),
       dataHash,
       signature,
       status: 'active',
-      issuedAt: new Date().toISOString(),
+      issuedAt,
     };
 
     gun.get('credentials').get(credentialId).put(credentialRecord);
     gun.get('holder_credentials').get(holderId).get(credentialId).put(credentialId);
+    recordAuditEvent(req.user, 'credential_issued', 'credential', credentialId);
 
     return res.json({
       success: true,
@@ -101,7 +138,7 @@ async function issueCredential(req, res) {
     });
   } catch (err) {
     console.error('Error issuing credential:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
 
@@ -110,14 +147,14 @@ async function getIssuers(req, res) {
     const issuers = await getGunCollection('issuers');
     return res.json({ success: true, issuers });
   } catch (err) {
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
 
 async function revokeCredential(req, res) {
   try {
-    const { credentialId, issuerId } = req.body;
-    if (!credentialId) {
+    const { credentialId } = req.body || {};
+    if (typeof credentialId !== 'string' || !/^CRED-[A-Z0-9]+$/i.test(credentialId)) {
       return res.status(400).json({ success: false, error: 'credentialId is required for revocation' });
     }
 
@@ -126,11 +163,22 @@ async function revokeCredential(req, res) {
       return res.status(404).json({ success: false, error: `Credential '${credentialId}' not found.` });
     }
 
-    if (issuerId && credential.issuerId !== issuerId) {
-      return res.status(403).json({ success: false, error: 'Unauthorized: issuerId does not match credential issuer.' });
+    if (!req.user.entityId || credential.issuerId !== req.user.entityId) {
+      return res.status(403).json({ success: false, error: 'You can only revoke credentials issued by your linked issuer profile.' });
     }
+    const issuerPrivateKey = getPrivateKey(req.user.entityId);
+    if (!issuerPrivateKey) return res.status(503).json({ success: false, error: 'Signing key is unavailable. Contact the issuer administrator.' });
 
-    gun.get('credentials').get(credentialId).get('status').put('revoked');
+    const revokedAt = new Date().toISOString();
+    const revocationHash = hashData({ credentialId, issuerId: req.user.entityId, status: 'revoked', revokedAt });
+    const revocationSignature = signHash(revocationHash, issuerPrivateKey);
+    gun.get('credentials').get(credentialId).put({
+      status: 'revoked',
+      revocationIssuerId: req.user.entityId,
+      revokedAt,
+      revocationSignature,
+    });
+    recordAuditEvent(req.user, 'credential_revoked', 'credential', credentialId);
 
     return res.json({
       success: true,
@@ -140,7 +188,7 @@ async function revokeCredential(req, res) {
     });
   } catch (err) {
     console.error('Error revoking credential:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
 

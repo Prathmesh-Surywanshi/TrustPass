@@ -1,22 +1,25 @@
 import React from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { ShieldCheck, Building2, UserCheck, SearchCheck, History, BookOpen, FlaskConical, Home, Activity } from 'lucide-react';
+import { ShieldCheck, Building2, UserCheck, SearchCheck, History, BookOpen, FlaskConical, Home, Activity, LogOut } from 'lucide-react';
 
-export default function Navbar() {
+export default function Navbar({ account, onLogout }) {
   const navigate = useNavigate();
   const location = useLocation();
 
+  const roleItems = {
+    issuer: { path: '/issuer', label: 'Issuer Portal', icon: Building2 },
+    holder: { path: '/holder', label: 'Holder Wallet', icon: UserCheck },
+    verifier: { path: '/verifier', label: 'Verifier Engine', icon: SearchCheck },
+  };
   const primaryItems = [
     { path: '/', label: 'Overview', icon: Home },
-    { path: '/issuer', label: 'Issuer Portal', icon: Building2 },
-    { path: '/holder', label: 'Holder Wallet', icon: UserCheck },
-    { path: '/verifier', label: 'Verifier Engine', icon: SearchCheck },
+    roleItems[account.role],
   ];
 
   const networkItems = [
     { path: '/directory', label: 'Issuer Directory', icon: BookOpen },
-    { path: '/audit', label: 'Audit Ledger', icon: History },
-    { path: '/demo-test', label: 'Demo Test Lab', icon: FlaskConical },
+    { path: '/audit', label: 'My Activity', icon: History },
+    ...(account.role === 'verifier' && import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_TAMPERING === 'true' ? [{ path: '/demo-test', label: 'Demo Test Lab', icon: FlaskConical }] : []),
   ];
 
   const renderItems = (items) => items.map((item) => {
@@ -60,9 +63,10 @@ export default function Navbar() {
       <div className="sidebar-footer">
         <div className="system-status"><span className="status-pulse" /><span>Network online</span><Activity size={14} /></div>
         <div className="sidebar-profile">
-          <div className="profile-avatar">TP</div>
-          <div><strong>TrustPass Admin</strong><span>Administrator</span></div>
+          <div className="profile-avatar">{account.name.split(/\s+/).map((part) => part[0]).join('').slice(0, 2).toUpperCase()}</div>
+          <div className="sidebar-profile-copy"><strong>{account.name}</strong><span>{account.role[0].toUpperCase() + account.role.slice(1)}</span></div>
         </div>
+        <button type="button" className="sidebar-signout" onClick={onLogout}><LogOut size={15} /> Sign out</button>
       </div>
     </aside>
   );

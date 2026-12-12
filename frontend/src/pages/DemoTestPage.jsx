@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { deleteCredentialApi, tamperCredentialDemoApi, verifyCredentialApi } from '../api/apiClient';
-import { FlaskConical, ShieldAlert, Trash2, AlertTriangle, CheckCircle2, XCircle, Copy, Check } from 'lucide-react';
+import { tamperCredentialDemoApi, verifyCredentialApi } from '../api/apiClient';
+import { FlaskConical, ShieldAlert, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 
 export default function DemoTestPage({ showToast }) {
   // Tamper Test State (Part B)
@@ -14,12 +14,6 @@ export default function DemoTestPage({ showToast }) {
   const [verifyAfterTamper, setVerifyAfterTamper] = useState(null);
   const [verifyLoading, setVerifyLoading] = useState(false);
 
-  // GDPR Delete State
-  const [deleteCredId, setDeleteCredId] = useState('');
-  const [deleteResult, setDeleteResult] = useState(null);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-
-  const [copiedId, setCopiedId] = useState(false);
 
   const handleTamper = async () => {
     if (!tamperCredId) return;
@@ -59,21 +53,6 @@ export default function DemoTestPage({ showToast }) {
       setVerifyAfterTamper({ error: err.response?.data?.error || err.message });
     } finally {
       setVerifyLoading(false);
-    }
-  };
-
-  const handleDelete = async () => {
-    if (!deleteCredId) return;
-    setDeleteLoading(true);
-    setDeleteResult(null);
-    try {
-      const res = await deleteCredentialApi(deleteCredId);
-      setDeleteResult(res);
-      showToast?.('Credential Deleted', `GDPR erasure: ${deleteCredId} removed from GunDB.`, 'info');
-    } catch (err) {
-      setDeleteResult({ success: false, message: err.response?.data?.error || err.message });
-    } finally {
-      setDeleteLoading(false);
     }
   };
 
@@ -188,55 +167,6 @@ export default function DemoTestPage({ showToast }) {
         </div>
       </div>
 
-      {/* GDPR Delete */}
-      <div className="glass-panel" style={{ borderColor: 'rgba(245,158,11,0.3)', marginBottom: 24 }}>
-        <div className="panel-header">
-          <h2 className="panel-title">
-            <Trash2 size={22} color="var(--accent-amber)" />
-            GDPR Right-to-Erasure — Delete Credential
-          </h2>
-          <span className="badge badge-warning">Unlike Blockchain</span>
-        </div>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginBottom: 20, padding: '12px 16px', background: 'rgba(245,158,11,0.08)', borderRadius: 8, borderLeft: '3px solid var(--accent-amber)' }}>
-          Unlike blockchain systems (where data is permanent and immutable), TrustPass on GunDB supports the GDPR right to erasure. This is a key advantage in your comparison report.
-        </p>
-
-        <div className="grid-2">
-          <div>
-            <div className="form-group">
-              <label className="form-label">Credential ID to Permanently Delete</label>
-              <input
-                type="text"
-                className="form-input"
-                value={deleteCredId}
-                onChange={(e) => setDeleteCredId(e.target.value)}
-                placeholder="e.g. CRED-A1B2C3D4"
-              />
-            </div>
-            <button className="btn btn-secondary" style={{ width: '100%', borderColor: 'var(--accent-amber)', color: 'var(--accent-amber)' }} onClick={handleDelete} disabled={deleteLoading || !deleteCredId}>
-              <Trash2 size={16} />
-              {deleteLoading ? 'Deleting...' : 'Delete Credential (GDPR Erasure)'}
-            </button>
-          </div>
-
-          <div>
-            {deleteResult && (
-              <div style={{
-                background: deleteResult.success ? 'rgba(16,185,129,0.1)' : 'rgba(244,63,94,0.1)',
-                border: `1px solid ${deleteResult.success ? 'rgba(16,185,129,0.3)' : 'rgba(244,63,94,0.3)'}`,
-                borderRadius: 12, padding: 16
-              }}>
-                <div style={{ fontWeight: 700, color: deleteResult.success ? 'var(--accent-emerald)' : 'var(--accent-rose)', marginBottom: 8 }}>
-                  {deleteResult.success ? '✅ Credential Erased' : '❌ Deletion Failed'}
-                </div>
-                <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{deleteResult.message}</div>
-                {deleteResult.deletedAt && <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: 6 }}>Deleted at: {new Date(deleteResult.deletedAt).toLocaleString()}</div>}
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-
       {/* Edge Case Reference Guide */}
       <div className="glass-panel">
         <div className="panel-header">
@@ -261,9 +191,9 @@ export default function DemoTestPage({ showToast }) {
                 ['D1', 'Fake Credential ID', 'Enter CRED-FAKE9999 in Verifier Engine', '404 error: "Credential not found" — not a crash'],
                 ['D2', 'Rule on missing field', 'Use a marksheet credential, rule: yearsExperience >= 2', '"field_not_found" — no crash'],
                 ['D3', 'Empty data payload', 'Issue credential with {} as JSON', 'Schema validation rejects with clear message'],
-                ['D4', 'Duplicate issuer ID', 'Register "ABC College" twice with same custom ID', 'GunDB overwrites — intentional upsert behavior'],
-                ['D5', 'Fake holder ID', 'Look up HOLDER-FAKE in Holder Wallet', 'Empty wallet shown, no crash'],
-                ['D6', 'Wrong operator', 'Enter => as rule operator in Verifier Engine', '"not_eligible" / "field_not_found" — no crash'],
+                ['D4', 'Duplicate issuer ID', 'Try to claim an existing custom ID', 'Registration rejects the duplicate ID'],
+                ['D5', 'Cross-account wallet access', 'Request another holder ID while signed in', '403 access denied; only your linked wallet is available'],
+                ['D6', 'Wrong operator', 'Submit an unsupported comparison operator', '400 validation error; no rule is evaluated'],
                 ['F1', 'Work Experience schema', 'Issue with: { name, yearsExperience: 3, company: "TCS" }', 'Issues successfully — generic engine proof'],
                 ['F2', 'Rule on Work Experience', 'Verify with yearsExperience >= 2', 'Result: eligible — proves generic rule engine'],
                 ['F3', 'String field rule', 'Verify with company == "TCS"', '== operator works on strings too'],

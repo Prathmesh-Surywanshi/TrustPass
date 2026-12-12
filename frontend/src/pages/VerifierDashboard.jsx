@@ -2,9 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { verifyCredentialApi, getTransactionsApi, getCredentialFieldsApi } from '../api/apiClient';
 import { SearchCheck, CheckCircle2, XCircle, ShieldAlert, History, Filter, Sparkles } from 'lucide-react';
 
-export default function VerifierDashboard({ showToast }) {
+export default function VerifierDashboard({ account, showToast }) {
   const [credentialId, setCredentialId] = useState('');
-  const [verifierName, setVerifierName] = useState('');
   const [ruleField, setRuleField] = useState('');
   const [ruleOperator, setRuleOperator] = useState('');
   const [ruleValue, setRuleValue] = useState('');
@@ -79,7 +78,6 @@ export default function VerifierDashboard({ showToast }) {
   const handleVerify = async (e) => {
     e.preventDefault();
     const normalizedCredentialId = credentialId.trim();
-    const normalizedVerifierName = verifierName.trim();
     const normalizedRuleField = ruleField.trim();
     const normalizedRuleValue = ruleValue.trim();
     const supportedOperators = ['>=', '==', '<=', '>', '<', '!='];
@@ -90,14 +88,6 @@ export default function VerifierDashboard({ showToast }) {
     }
     if (!/^CRED-[A-Z0-9]+$/i.test(normalizedCredentialId)) {
       setMsg({ type: 'danger', text: 'Credential ID must use the format CRED-XXXXXXXX.' });
-      return;
-    }
-    if (!normalizedVerifierName) {
-      setMsg({ type: 'danger', text: 'Verifier name or organization is required.' });
-      return;
-    }
-    if (normalizedVerifierName.length < 2) {
-      setMsg({ type: 'danger', text: 'Verifier name must contain at least 2 characters.' });
       return;
     }
     if (!normalizedRuleField) {
@@ -124,7 +114,6 @@ export default function VerifierDashboard({ showToast }) {
     try {
       const res = await verifyCredentialApi({
         credentialId: normalizedCredentialId,
-        verifierName: normalizedVerifierName,
         ruleField: normalizedRuleField,
         ruleOperator,
         ruleValue: normalizedRuleValue,
@@ -207,10 +196,8 @@ export default function VerifierDashboard({ showToast }) {
                 <input
                   type="text"
                   className="form-input"
-                  value={verifierName}
-                  onChange={(e) => setVerifierName(e.target.value)}
-                  placeholder="e.g. XYZ Tech Company"
-                  required
+                  value={account.name}
+                  readOnly
                 />
               </div>
             </div>
@@ -334,7 +321,7 @@ export default function VerifierDashboard({ showToast }) {
               <div style={{ marginBottom: 8 }}>
                 <strong>Actual Value in Payload:</strong>{' '}
                 <span style={{ fontWeight: 700, color: 'var(--accent-cyan)' }}>
-                  {verifyResult.transaction.actualValue}
+                  {verifyResult.verificationDetails?.disclosedValue ?? 'Not disclosed'}
                 </span>
               </div>
               <div style={{ marginBottom: 8 }}>

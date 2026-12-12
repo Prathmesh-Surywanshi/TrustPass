@@ -1,34 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { registerHolderApi, getHolderCredentialsApi, getHoldersApi } from '../api/apiClient';
-import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp } from 'lucide-react';
+import { registerHolderApi, getHolderCredentialsApi, deleteCredentialApi } from '../api/apiClient';
+import { UserCheck, Wallet, Copy, Check, Shield, FileText, ChevronDown, ChevronUp, Trash2 } from 'lucide-react';
 
-export default function HolderDashboard({ showToast }) {
-  const [holderName, setHolderName] = useState('');
+export default function HolderDashboard({ account, onAccountUpdate, showToast }) {
   const [holderCustomId, setHolderCustomId] = useState('');
-  const [searchHolderId, setSearchHolderId] = useState('');
+  const [searchHolderId, setSearchHolderId] = useState(account.entityId || '');
   const [credentials, setCredentials] = useState([]);
   const [registeredHolder, setRegisteredHolder] = useState(null);
-  const [holdersList, setHoldersList] = useState([]);
 
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState({ type: '', text: '' });
   const [copiedId, setCopiedId] = useState(null);
   const [expandedId, setExpandedId] = useState(null);
+  const [deletingId, setDeletingId] = useState('');
 
   useEffect(() => {
-    fetchHolders();
-  }, []);
-
-  const fetchHolders = async () => {
-    try {
-      const res = await getHoldersApi();
-      if (res.success && res.holders) {
-        setHoldersList(res.holders);
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
+    setSearchHolderId(account.entityId || '');
+    if (account.entityId) fetchCredentials(account.entityId);
+  }, [account.entityId]);
 
   const fetchCredentials = async (hId) => {
     const normalizedHolderId = hId.trim();
@@ -57,30 +46,20 @@ export default function HolderDashboard({ showToast }) {
 
   const handleRegisterHolder = async (e) => {
     e.preventDefault();
-    const normalizedName = holderName.trim();
     const normalizedHolderId = holderCustomId.trim();
-    if (normalizedName.length < 2) {
-      setMsg({ type: 'danger', text: 'Full name must contain at least 2 characters.' });
-      return;
-    }
-    if (!/^[\p{L}][\p{L}\s.'-]*$/u.test(normalizedName)) {
-      setMsg({ type: 'danger', text: 'Full name can contain letters, spaces, apostrophes, periods, and hyphens only.' });
-      return;
-    }
-    if (!/^HOLDER-[A-Z0-9]+$/i.test(normalizedHolderId)) {
+    if (normalizedHolderId && !/^HOLDER-[A-Z0-9]+$/i.test(normalizedHolderId)) {
       setMsg({ type: 'danger', text: 'Holder ID must use the format HOLDER-XXXXXXXX.' });
       return;
     }
     setLoading(true);
     setMsg({ type: '', text: '' });
     try {
-      const res = await registerHolderApi(normalizedName, normalizedHolderId);
+      const res = await registerHolderApi(account.name, normalizedHolderId);
       if (res.success) {
         setRegisteredHolder(res.holder);
+        onAccountUpdate(res.account);
         setSearchHolderId(res.holder.holderId);
         setMsg({ type: 'success', text: `Holder '${res.holder.name}' registered with DID: ${res.holder.holderDID}` });
-        fetchHolders();
-        fetchCredentials(res.holder.holderId);
       }
     } catch (err) {
       setMsg({ type: 'danger', text: err.response?.data?.error || err.message });
@@ -97,6 +76,20 @@ export default function HolderDashboard({ showToast }) {
 
   const toggleExpand = (id) => {
     setExpandedId(expandedId === id ? null : id);
+  };
+
+  const handleDeleteCredential = async (credentialId) => {
+    if (!window.confirm(`Permanently delete credential ${credentialId}?`)) return;
+    setDeletingId(credentialId);
+    try {
+      await deleteCredentialApi(credentialId);
+      await fetchCredentials(account.entityId);
+      setMsg({ type: 'success', text: `Credential ${credentialId} was deleted.` });
+    } catch (err) {
+      setMsg({ type: 'danger', text: err.response?.data?.error || 'Could not delete this credential.' });
+    } finally {
+      setDeletingId('');
+    }
   };
 
   return (
@@ -125,16 +118,14 @@ export default function HolderDashboard({ showToast }) {
             <span className="holder-step">01</span>
           </div>
 
-          <form onSubmit={handleRegisterHolder}>
+          {!account.entityId ? <form onSubmit={handleRegisterHolder}>
             <div className="form-group">
               <label className="form-label">Full Name</label>
               <input
                 type="text"
                 className="form-input"
-                value={holderName}
-                onChange={(e) => setHolderName(e.target.value)}
-                placeholder="e.g. Rahul Sharma"
-                required
+                value={account.name}
+                readOnly
               />
             </div>
 
@@ -145,8 +136,7 @@ export default function HolderDashboard({ showToast }) {
                 className="form-input"
                 value={holderCustomId}
                 onChange={(e) => setHolderCustomId(e.target.value)}
-                placeholder="e.g. HOLDER-001"
-                required
+                placeholder="Assigned automatically if left blank"
               />
             </div>
 
@@ -154,7 +144,10 @@ export default function HolderDashboard({ showToast }) {
               <UserCheck size={18} />
               {loading ? 'Creating Identity...' : 'Register Identity'}
             </button>
-          </form>
+          </form> : <div className="holder-result">
+            <div className="holder-result-label"><Check size={14} /> Identity linked to this account</div>
+            <div className="holder-result-value">{account.entityId}</div>
+          </div>}
 
           {registeredHolder && (
             <div className="holder-result">
@@ -175,36 +168,16 @@ export default function HolderDashboard({ showToast }) {
           </div>
 
           <div className="form-group">
-            <label className="form-label">Select Registered Holder</label>
-            <select
-              className="form-select"
-              value={searchHolderId}
-              onChange={(e) => {
-                setSearchHolderId(e.target.value);
-                fetchCredentials(e.target.value);
-              }}
-            >
-              <option value="">Select a registered holder</option>
-              {holdersList.map((h) => (
-                <option key={h.holderId} value={h.holderId}>
-                  {h.holderId} - {h.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Or Type Holder ID</label>
+            <label className="form-label">Your Holder ID</label>
             <div style={{ display: 'flex', gap: 10 }}>
               <input
                 type="text"
                 className="form-input"
-                value={searchHolderId}
-                onChange={(e) => setSearchHolderId(e.target.value)}
-                placeholder="HOLDER-001"
+                value={account.entityId || 'Register your identity to continue'}
+                readOnly
               />
-              <button type="button" className="btn btn-secondary" onClick={() => fetchCredentials(searchHolderId)}>
-                Fetch
+              <button type="button" className="btn btn-secondary" disabled={!account.entityId || loading} onClick={() => fetchCredentials(account.entityId)}>
+                Refresh
               </button>
             </div>
           </div>
@@ -273,6 +246,9 @@ export default function HolderDashboard({ showToast }) {
                     {copiedId === cred.credentialId ? <Check size={14} /> : <Copy size={14} />}
                     {copiedId === cred.credentialId ? 'Copied' : 'Share ID'}
                   </button>
+                <button type="button" className="btn btn-secondary" style={{ color: 'var(--accent-rose)' }} onClick={() => handleDeleteCredential(cred.credentialId)} disabled={deletingId === cred.credentialId} aria-label={`Delete ${cred.credentialId}`} title="Permanently delete credential">
+                  <Trash2 size={15} />
+                </button>
                   <button className="btn btn-secondary cred-expand" aria-label="Toggle credential details" onClick={() => toggleExpand(cred.credentialId)}>
                     {expandedId === cred.credentialId ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
                   </button>

@@ -1,5 +1,7 @@
 # IMPLEMENTATION_PLAN.md — TrustPass Technical Build Plan
 
+> **Current status:** The API contracts and examples below were written before role-based authentication. They are historical planning material and must not be used as current API instructions. The implementation summary at the end describes the current code and supersedes those examples.
+
 ## 1. Executive Goal & Scope
 
 This document defines the comprehensive technical implementation plan for **TrustPass**. It details backend architectures, complete API contracts, GunDB graph schemas, frontend wiring, and step-by-step refinement tasks.
@@ -249,3 +251,24 @@ transactions/
 
 1. **Multicodec vs Hex `did:key`**: The project guide notes simplified hex `did:key` is sufficient for viva presentation. Should standard multicodec Base58 `did:key` be added as an optional flag?
 2. **Credential Revocation Flow**: Should revoked credentials be soft-deleted or marked with `status: "revoked"` in GunDB? (Recommendation: Use `status: "revoked"` for auditability).
+
+
+## Current Implementation — Role and Security Update
+
+### What is implemented on `codex/role-based-security`
+
+- Role-based signup and sign-in for Holder, Issuer, and Verifier; Issuer and Verifier signup requires invitation codes.
+- HTTP-only, SameSite session cookie; logout revokes the in-memory session. Frontend route gates are backed by server-side role middleware.
+- One Holder or Issuer identity is linked to its signed-in account. Holder wallet reads/deletes and Issuer issue/revoke actions enforce ownership on the API.
+- Credential payloads and private signing keys are AES-256-GCM encrypted at rest. The verifier receives only the selected claim; verification history and activity are scoped to the signed-in account.
+- Credential signatures cover claims plus issuer, holder, schema, credential ID, and issuance time. Revocation records are issuer-signed, so status changes are checked during verification.
+- API request size limits, CORS allowlist, security headers, request-header CSRF check, and rate limits are enabled. The database dump endpoint was removed; GunDB binds to loopback by default; demo tampering is opt-in and development-only.
+- Existing dashboard styling is preserved; navigation and dashboard choices are role specific.
+
+### Local configuration
+
+Copy `backend/.env.example` to `backend/.env`; set private invite codes. For production, configure separate 32-byte hexadecimal values for `TRUSTPASS_KEYSTORE_KEY` and `TRUSTPASS_DATA_KEY`, and set exact frontend origins in `TRUSTPASS_ALLOWED_ORIGINS`. Keep environment files and the ignored `backend/data/` directory out of Git.
+
+### Remaining before real users or multi-instance deployment
+
+Replace the JSON account file and in-memory sessions with a shared transactional account/session store; add email verification, account recovery, admin-controlled organization approval, account lockout/MFA policy, key backup and rotation operations, and an independent privacy/security review. Review GunDB peer authentication and retention before storing real personal data. Rotate any real keys or credentials that appeared in repository history.

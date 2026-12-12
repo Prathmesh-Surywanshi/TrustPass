@@ -1,7 +1,9 @@
 const { gun, getGunData, getGunCollection } = require('../db/gunSetup');
 const { hashData } = require('../crypto/hash');
 const { verifySignature } = require('../crypto/sign');
-const { v4: uuidv4 } = require('uuid');
+const { decryptCredentialData } = require('../crypto/credentialData');
+const { recordAuditEvent } = require('../audit/auditLog');
+const { randomUUID } = require('crypto');
 
 async function getCredentialFields(req, res) {
   try {
@@ -15,13 +17,9 @@ async function getCredentialFields(req, res) {
       return res.status(404).json({ success: false, error: `Credential '${credentialId}' was not found.` });
     }
 
-    let payload = credential.data;
-    if (typeof payload === 'string') {
-      try {
-        payload = JSON.parse(payload);
-      } catch {
-        return res.status(422).json({ success: false, error: 'Credential payload is not a valid object.' });
-      }
+    let payload;
+    try { payload = decryptCredentialData(credential.data); } catch {
+      return res.status(422).json({ success: false, error: 'Credential payload could not be decrypted.' });
     }
 
     if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
@@ -35,22 +33,29 @@ async function getCredentialFields(req, res) {
     });
   } catch (err) {
     console.error('Error fetching credential fields:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
 
 async function verifyCredential(req, res) {
   try {
-    const { credentialId, verifierName, ruleField, ruleOperator, ruleValue } = req.body;
+    const { credentialId, ruleField, ruleOperator, ruleValue } = req.body || {};
 
     if (!credentialId) {
       return res.status(400).json({ success: false, error: 'credentialId is required' });
     }
 
+    if (!/^CRED-[A-Z0-9]+$/i.test(String(credentialId).trim())) {
+      return res.status(400).json({ success: false, error: 'A valid credential ID is required.' });
+    }
+    if (typeof ruleField !== 'string' || !ruleField.trim() || !['>=', '==', '<=', '>', '<', '!='].includes(ruleOperator) || !['string', 'number'].includes(typeof ruleValue) || String(ruleValue).trim() === '' || String(ruleValue).length > 200) {
+      return res.status(400).json({ success: false, error: 'Provide a field, supported comparison operator, and threshold.' });
+    }
+
     // 1. Fetch Credential
     const credential = await getGunData('credentials', credentialId);
     if (!credential) {
-      return res.status(444).json({
+      return res.status(404).json({
         success: false,
         error: `Credential '${credentialId}' not found in GunDB decentralized node.`,
       });
@@ -66,61 +71,87 @@ async function verifyCredential(req, res) {
     }
 
     // 3. Parse Data Payload
-    let parsedData = credential.data;
-    if (typeof credential.data === 'string') {
-      try {
-        parsedData = JSON.parse(credential.data);
-      } catch (e) {
-        parsedData = credential.data;
-      }
+    let parsedData;
+    try { parsedData = decryptCredentialData(credential.data); } catch {
+      return res.status(422).json({ success: false, error: 'Credential payload could not be decrypted.' });
+    }
+    if (!parsedData || typeof parsedData !== 'object' || Array.isArray(parsedData)) {
+      return res.status(422).json({ success: false, error: 'Credential payload is invalid.' });
     }
 
     // 4. Check Data Hash & Signature & Revocation Status
-    const isRevoked = credential.status === 'revoked';
-    const recomputedHash = hashData(parsedData);
+    const signedPayload = {
+      credentialId: credential.credentialId,
+      issuerId: credential.issuerId,
+      holderId: credential.holderId,
+      schemaType: credential.schemaType,
+      issuedAt: credential.issuedAt,
+      data: parsedData,
+    };
+    const recomputedHash = hashData(signedPayload);
     const tampered = recomputedHash !== credential.dataHash;
     const sigValid = !tampered && verifySignature(credential.dataHash, credential.signature, issuer.publicKey);
+    const isRevoked = credential.status === 'revoked' || Boolean(credential.revocationSignature);
+    const revocationHash = credential.revocationSignature && hashData({
+      credentialId: credential.credentialId,
+      issuerId: credential.revocationIssuerId,
+      status: 'revoked',
+      revokedAt: credential.revokedAt,
+    });
+    const revocationValid = isRevoked && Boolean(
+      credential.revocationIssuerId === credential.issuerId && credential.revocationSignature &&
+      verifySignature(revocationHash, credential.revocationSignature, issuer.publicKey)
+    );
 
     // 5. Evaluate Rule Engine
     let result = 'not_eligible';
     let ruleEvaluated = false;
     let actualValue = null;
 
-    if (isRevoked) {
+    if (isRevoked && !revocationValid) {
+      result = 'invalid_revocation_record';
+    } else if (isRevoked) {
       result = 'revoked';
     } else if (sigValid) {
       if (ruleField && parsedData && Object.prototype.hasOwnProperty.call(parsedData, ruleField)) {
         actualValue = parsedData[ruleField];
+        if (actualValue === null || ['object', 'undefined'].includes(typeof actualValue)) {
+          actualValue = null;
+          result = 'field_not_comparable';
+        } else {
         const numActual = Number(actualValue);
         const numRule = Number(ruleValue);
-        const targetRule = isNaN(numRule) ? ruleValue : numRule;
-        const targetActual = isNaN(numActual) ? actualValue : numActual;
+        const actualIsNumeric = typeof actualValue === 'number' || (typeof actualValue === 'string' && actualValue.trim() !== '');
+        const ruleIsNumeric = typeof ruleValue === 'number' || (typeof ruleValue === 'string' && ruleValue.trim() !== '');
+        const bothNumeric = actualIsNumeric && ruleIsNumeric && Number.isFinite(numActual) && Number.isFinite(numRule);
+        const targetRule = bothNumeric ? numRule : String(ruleValue);
+        const targetActual = bothNumeric ? numActual : String(actualValue);
 
         switch (ruleOperator) {
           case '>=':
-            ruleEvaluated = targetActual >= targetRule;
+            ruleEvaluated = bothNumeric && targetActual >= targetRule;
             break;
           case '==':
-            ruleEvaluated = targetActual == targetRule; // lenient comparison
+            ruleEvaluated = targetActual === targetRule;
             break;
           case '<=':
-            ruleEvaluated = targetActual <= targetRule;
+            ruleEvaluated = bothNumeric && targetActual <= targetRule;
             break;
           case '>':
-            ruleEvaluated = targetActual > targetRule;
+            ruleEvaluated = bothNumeric && targetActual > targetRule;
             break;
           case '<':
-            ruleEvaluated = targetActual < targetRule;
+            ruleEvaluated = bothNumeric && targetActual < targetRule;
             break;
           case '!=':
-            ruleEvaluated = targetActual != targetRule;
+            ruleEvaluated = targetActual !== targetRule;
             break;
           default:
-            ruleEvaluated = true; // if no operator specified
-            break;
+            return res.status(400).json({ success: false, error: 'Choose a supported comparison operator.' });
         }
 
         result = ruleEvaluated ? 'eligible' : 'not_eligible';
+        }
       } else if (!ruleField) {
         result = 'valid_credential_no_rule';
       } else {
@@ -131,21 +162,24 @@ async function verifyCredential(req, res) {
     }
 
     // 6. Record Transparent Transaction Log
-    const transactionId = 'TXN-' + uuidv4().slice(0, 8).toUpperCase();
+    const transactionId = 'TXN-' + randomUUID().replace(/-/g, '').slice(0, 16).toUpperCase();
     const transaction = {
       transactionId,
       credentialId,
-      verifierName: verifierName || 'Anonymous Verifier',
-      ruleApplied: ruleField ? `${ruleField} ${ruleOperator || '=='} ${ruleValue}` : 'Signature & Anti-Tamper Check Only',
-      signatureValid: sigValid && !isRevoked,
+      verifierName: req.user.name,
+      verifierAccountId: req.user.id,
+      ruleApplied: `${ruleField} ${ruleOperator} ${String(ruleValue).slice(0, 200)}`,
+      signatureValid: sigValid,
+      revocationValid,
       tampered,
       isRevoked,
-      actualValue: actualValue !== null ? String(actualValue) : 'N/A',
       result,
       checkedAt: new Date().toISOString(),
     };
 
     gun.get('transactions').get(transactionId).put(transaction);
+    gun.get('verifier_transactions').get(req.user.id).get(transactionId).put(transaction);
+    recordAuditEvent(req.user, 'credential_verified', 'credential', credentialId);
 
     return res.json({
       success: true,
@@ -154,29 +188,29 @@ async function verifyCredential(req, res) {
         credentialId,
         issuerId: credential.issuerId,
         issuerName: issuer.name,
-        holderId: credential.holderId,
         schemaType: credential.schemaType,
-        originalDataHash: credential.dataHash,
-        recomputedHash,
+        disclosedValue: actualValue !== null ? String(actualValue) : null,
         tampered,
         signatureValid: sigValid,
-        data: parsedData,
+        revocationValid,
+        disclosedFields: ruleField && Object.prototype.hasOwnProperty.call(parsedData, ruleField)
+          ? { [ruleField]: actualValue }
+          : {},
       },
     });
   } catch (err) {
     console.error('Error verifying credential:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
 
 async function getTransactions(req, res) {
   try {
     const { credentialId } = req.params;
-    const allTransactions = await getGunCollection('transactions');
-
+    const ownTransactions = await getGunCollection(`verifier_transactions/${req.user.id}`);
     const filtered = (credentialId && credentialId !== 'all')
-      ? allTransactions.filter((t) => t.credentialId === credentialId)
-      : allTransactions;
+      ? ownTransactions.filter((transaction) => transaction.credentialId === credentialId)
+      : ownTransactions;
 
     // Sort descending by checkedAt date
     filtered.sort((a, b) => new Date(b.checkedAt || 0) - new Date(a.checkedAt || 0));
@@ -187,7 +221,7 @@ async function getTransactions(req, res) {
     });
   } catch (err) {
     console.error('Error fetching transactions:', err);
-    return res.status(500).json({ success: false, error: err.message });
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
 

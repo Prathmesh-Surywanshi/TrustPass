@@ -1,16 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { registerIssuerApi, issueCredentialApi, getIssuersApi, revokeCredentialApi } from '../api/apiClient';
+import { registerIssuerApi, issueCredentialApi, revokeCredentialApi } from '../api/apiClient';
 import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert, Plus, Trash2 } from 'lucide-react';
 
-export default function IssuerDashboard({ showToast }) {
+export default function IssuerDashboard({ account, onAccountUpdate, showToast }) {
   // Issuer Registration State
-  const [issuerName, setIssuerName] = useState('');
   const [issuerCustomId, setIssuerCustomId] = useState('');
   const [registeredIssuer, setRegisteredIssuer] = useState(null);
-  const [issuersList, setIssuersList] = useState([]);
 
   // Issue Credential State
-  const [selectedIssuerId, setSelectedIssuerId] = useState('');
+  const [selectedIssuerId, setSelectedIssuerId] = useState(account.entityId || '');
   const [holderId, setHolderId] = useState('');
   const [schemaType, setSchemaType] = useState('');
   const [payloadFields, setPayloadFields] = useState([
@@ -25,47 +23,24 @@ export default function IssuerDashboard({ showToast }) {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    fetchIssuers();
-  }, []);
-
-  const fetchIssuers = async () => {
-    try {
-      const res = await getIssuersApi();
-      if (res.success && res.issuers) {
-        setIssuersList(res.issuers);
-        if (res.issuers.length > 0 && !selectedIssuerId) {
-          setSelectedIssuerId(res.issuers[0].issuerId);
-        }
-      }
-    } catch (e) {
-      console.error(e);
-    }
-  };
+    setSelectedIssuerId(account.entityId || '');
+  }, [account.entityId]);
 
   const handleRegisterIssuer = async (e) => {
     e.preventDefault();
-    const normalizedName = issuerName.trim();
     const normalizedCustomId = issuerCustomId.trim();
-    if (normalizedName.length < 2) {
-      showToast('Validation Error', 'Issuer name must contain at least 2 characters.', 'error');
-      return;
-    }
-    if (!/^[\p{L}][\p{L}\s&.'()_-]*$/u.test(normalizedName)) {
-      showToast('Validation Error', 'Issuer name contains unsupported characters.', 'error');
-      return;
-    }
-    if (normalizedCustomId && !/^ISSUER-[A-Z0-9]+$/i.test(normalizedCustomId)) {
+    if (normalizedCustomId && !/^ISSUER-[A-Z0-9]{3,24}$/i.test(normalizedCustomId)) {
       showToast('Validation Error', 'Issuer ID must use the format ISSUER-XXXXXXXX.', 'error');
       return;
     }
     setLoading(true);
     try {
-      const res = await registerIssuerApi(normalizedName, normalizedCustomId);
+      const res = await registerIssuerApi(account.name, normalizedCustomId);
       if (res.success) {
         setRegisteredIssuer(res.issuer);
+        onAccountUpdate(res.account);
         setSelectedIssuerId(res.issuer.issuerId);
         showToast('Success', `Issuer '${res.issuer.name}' registered.`, 'success');
-        fetchIssuers();
       }
     } catch (err) {
       showToast('Registration Error', err.response?.data?.error || err.message, 'error');
@@ -237,15 +212,14 @@ export default function IssuerDashboard({ showToast }) {
             <span className="badge badge-info" style={{ fontWeight: 700 }}>ED25519 & DID:KEY</span>
           </div>
 
-          <form onSubmit={handleRegisterIssuer}>
+          {!account.entityId ? <form onSubmit={handleRegisterIssuer}>
             <div className="form-group">
               <label className="form-label">ISSUER NAME / ENTITY</label>
               <input
                 type="text"
                 className="form-input"
-                value={issuerName}
-                onChange={(e) => setIssuerName(e.target.value)}
-                placeholder="e.g. ABC College"
+                value={account.name}
+                readOnly
                 required
               />
             </div>
@@ -265,20 +239,23 @@ export default function IssuerDashboard({ showToast }) {
               <Key size={18} />
               {loading ? 'Generating Keys...' : 'Register & Generate KeyPair'}
             </button>
-          </form>
+          </form> : <div className="holder-result">
+            <div className="holder-result-label"><CheckCircle2 size={14} /> Organization profile linked</div>
+            <div className="holder-result-value">{account.entityId}</div>
+          </div>}
 
-          {registeredIssuer && (
+          {(registeredIssuer || account.entityId) && (
             <div style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--border-color)' }}>
               <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--accent-purple)', marginBottom: 8 }}>
                 ACTIVE ISSUER IDENTITY:
               </div>
               <div style={{ marginBottom: 8 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Issuer ID: </span>
-                <span className="code-block" style={{ display: 'inline-block', padding: '2px 8px' }}>{registeredIssuer.issuerId}</span>
+                <span className="code-block" style={{ display: 'inline-block', padding: '2px 8px' }}>{account.entityId}</span>
               </div>
               <div style={{ marginBottom: 8 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Decentralized Identifier (DID):</span>
-                <div className="code-block" style={{ marginTop: 4 }}>{registeredIssuer.issuerDID}</div>
+                <div className="code-block" style={{ marginTop: 4 }}>{registeredIssuer?.issuerDID || 'Signing identity is linked to this account.'}</div>
               </div>
             </div>
           )}
@@ -296,7 +273,7 @@ export default function IssuerDashboard({ showToast }) {
                 value={revokeCredId}
                 onChange={(e) => setRevokeCredId(e.target.value)}
               />
-              <button type="submit" className="btn" style={{ background: '#ffffff', borderColor: '#fca5a5', color: '#dc2626', border: '1px solid #fca5a5', fontSize: '0.8rem', padding: '8px 16px', borderRadius: 8, fontWeight: 600 }} disabled={loading}>
+              <button type="submit" className="btn" style={{ background: '#ffffff', borderColor: '#fca5a5', color: '#dc2626', border: '1px solid #fca5a5', fontSize: '0.8rem', padding: '8px 16px', borderRadius: 8, fontWeight: 600 }} disabled={loading || !account.entityId}>
                 Revoke
               </button>
             </form>
@@ -329,22 +306,7 @@ export default function IssuerDashboard({ showToast }) {
           <form onSubmit={handleIssueCredential}>
             <div className="form-group">
               <label className="form-label">ISSUER ID</label>
-              <select
-                className="form-select"
-                value={selectedIssuerId}
-                onChange={(e) => setSelectedIssuerId(e.target.value)}
-                required
-              >
-                {issuersList.length === 0 ? (
-                  <option value="">Select a registered issuer</option>
-                ) : (
-                  issuersList.map((iss) => (
-                    <option key={iss.issuerId} value={iss.issuerId}>
-                      {iss.issuerId} - {iss.name}
-                    </option>
-                  ))
-                )}
-              </select>
+              <input className="form-input" value={account.entityId || 'Register your issuer profile first'} readOnly required />
             </div>
 
             <div className="form-group">
@@ -422,7 +384,7 @@ export default function IssuerDashboard({ showToast }) {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading}>
+            <button type="submit" className="btn btn-primary" style={{ width: '100%' }} disabled={loading || !account.entityId}>
               <Award size={18} />
               {loading ? 'Signing VC...' : 'Issue Signed Verifiable Credential'}
             </button>
