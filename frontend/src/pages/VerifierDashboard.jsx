@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { verifyCredentialApi, getTransactionsApi, getCredentialFieldsApi } from '../api/apiClient';
+import { verifyCredentialApi, verifyIssuerGroupApi, getTransactionsApi, getCredentialFieldsApi } from '../api/apiClient';
 import { SearchCheck, CheckCircle2, XCircle, ShieldAlert, History, Filter, Sparkles } from 'lucide-react';
 
 export default function VerifierDashboard({ account, showToast }) {
   const [credentialId, setCredentialId] = useState('');
+  const [targetMode, setTargetMode] = useState('credential');
   const [ruleField, setRuleField] = useState('');
   const [ruleOperator, setRuleOperator] = useState('');
   const [ruleValue, setRuleValue] = useState('');
@@ -22,6 +23,12 @@ export default function VerifierDashboard({ account, showToast }) {
 
   useEffect(() => {
     const normalizedCredentialId = credentialId.trim();
+    if (targetMode === 'group') {
+      setCredentialFields([]);
+      setFieldsError('');
+      setFieldsLoading(false);
+      return undefined;
+    }
     setCredentialFields([]);
     setRuleField('');
     setRuleOperator('');
@@ -29,7 +36,7 @@ export default function VerifierDashboard({ account, showToast }) {
     setFieldsError('');
     setFieldsLoading(false);
 
-    if (!normalizedCredentialId) {
+    if (targetMode !== 'credential' || !normalizedCredentialId) {
       setFieldsLoading(false);
       return undefined;
     }
@@ -62,7 +69,7 @@ export default function VerifierDashboard({ account, showToast }) {
       active = false;
       clearTimeout(timeoutId);
     };
-  }, [credentialId]);
+  }, [credentialId, targetMode]);
 
   const fetchTransactions = async (cId = 'all') => {
     try {
@@ -83,18 +90,22 @@ export default function VerifierDashboard({ account, showToast }) {
     const supportedOperators = ['>=', '==', '<=', '>', '<', '!='];
 
     if (!normalizedCredentialId) {
-      setMsg({ type: 'danger', text: 'Credential ID is required.' });
+      setMsg({ type: 'danger', text: targetMode === 'group' ? 'Issuer Group ID is required.' : 'Credential ID is required.' });
       return;
     }
-    if (!/^CRED-[A-Z0-9]+$/i.test(normalizedCredentialId)) {
+    if (targetMode === 'credential' && !/^CRED-[A-Z0-9]+$/i.test(normalizedCredentialId)) {
       setMsg({ type: 'danger', text: 'Credential ID must use the format CRED-XXXXXXXX.' });
+      return;
+    }
+    if (targetMode === 'group' && !/^GROUP-[A-Z0-9]{32}$/i.test(normalizedCredentialId)) {
+      setMsg({ type: 'danger', text: 'Group ID must use the format GROUP- followed by 32 letters or numbers.' });
       return;
     }
     if (!normalizedRuleField) {
       setMsg({ type: 'danger', text: 'Rule field is required, for example PCM or CGPA.' });
       return;
     }
-    if (!credentialFields.includes(normalizedRuleField)) {
+    if (targetMode === 'credential' && !credentialFields.includes(normalizedRuleField)) {
       setMsg({ type: 'danger', text: 'Select a field from the loaded credential fields.' });
       return;
     }
@@ -112,12 +123,14 @@ export default function VerifierDashboard({ account, showToast }) {
     setVerifyResult(null);
 
     try {
-      const res = await verifyCredentialApi({
-        credentialId: normalizedCredentialId,
+      const payload = {
         ruleField: normalizedRuleField,
         ruleOperator,
         ruleValue: normalizedRuleValue,
-      });
+      };
+      const res = targetMode === 'group'
+        ? await verifyIssuerGroupApi({ ...payload, groupCredentialId: normalizedCredentialId })
+        : await verifyCredentialApi({ ...payload, credentialId: normalizedCredentialId });
 
       if (res.success) {
         setVerifyResult(res);
@@ -131,7 +144,7 @@ export default function VerifierDashboard({ account, showToast }) {
   };
 
   const fillQuickRule = (field, operator, value) => {
-    if (!credentialFields.includes(field)) {
+    if (targetMode === 'credential' && !credentialFields.includes(field)) {
       setMsg({ type: 'danger', text: `Load a credential containing the ${field} field to use this rule preset.` });
       return;
     }
@@ -169,14 +182,26 @@ export default function VerifierDashboard({ account, showToast }) {
             <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => fillQuickRule('CGPA', '>=', '8.0')}>
               Rule: CGPA &gt;= 8.0
             </button>
+            <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.75rem' }} onClick={() => fillQuickRule('CGPA', '>', '9')}>
+              Rule: CGPA &gt; 9
+            </button>
           </div>
+        </div>
+
+        <div style={{ display: 'flex', gap: 8, marginBottom: 20, flexWrap: 'wrap' }}>
+          <button type="button" className={`btn ${targetMode === 'credential' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => {
+            setTargetMode('credential'); setCredentialId(''); setRuleField(''); setVerifyResult(null); setMsg({ type: '', text: '' });
+          }}>Single Credential</button>
+          <button type="button" className={`btn ${targetMode === 'group' ? 'btn-primary' : 'btn-secondary'}`} onClick={() => {
+            setTargetMode('group'); setCredentialId(''); setRuleField(''); setVerifyResult(null); setMsg({ type: '', text: '' });
+          }}>Issuer Group</button>
         </div>
 
         <form onSubmit={handleVerify}>
           <div className="grid-2">
             <div>
               <div className="form-group">
-                <label className="form-label">Target Credential ID</label>
+                <label className="form-label">{targetMode === 'group' ? 'Issuer Group Credential ID' : 'Target Credential ID'}</label>
                 <input
                   type="text"
                   className="form-input"
@@ -186,7 +211,7 @@ export default function VerifierDashboard({ account, showToast }) {
                     setRuleField('');
                     setMsg({ type: '', text: '' });
                   }}
-                  placeholder="e.g. CRED-A1B2C3D4"
+                  placeholder={targetMode === 'group' ? 'e.g. GROUP-0123ABCD...' : 'e.g. CRED-A1B2C3D4'}
                   required
                 />
               </div>
@@ -206,24 +231,28 @@ export default function VerifierDashboard({ account, showToast }) {
               <div className="form-group">
                 <label className="form-label">Rule Builder (Field, Operator, Threshold)</label>
                 <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 2fr', gap: 10 }}>
-                  <select
-                    className="form-input"
-                    value={ruleField}
-                    onChange={(e) => setRuleField(e.target.value)}
-                    disabled={fieldsLoading || credentialFields.length === 0}
-                    required
-                  >
-                    <option value="">
-                      {fieldsLoading
-                        ? 'Loading credential fields…'
-                        : credentialFields.length
-                          ? 'Select credential field'
-                          : credentialId.trim()
-                            ? 'Enter a valid credential ID'
-                            : 'Enter credential ID first'}
-                    </option>
-                    {credentialFields.map((field) => <option key={field} value={field}>{field}</option>)}
-                  </select>
+                  {targetMode === 'group' ? (
+                    <input className="form-input" value={ruleField} onChange={(e) => setRuleField(e.target.value)} placeholder="Claim field, e.g. CGPA" required />
+                  ) : (
+                    <select
+                      className="form-input"
+                      value={ruleField}
+                      onChange={(e) => setRuleField(e.target.value)}
+                      disabled={fieldsLoading || credentialFields.length === 0}
+                      required
+                    >
+                      <option value="">
+                        {fieldsLoading
+                          ? 'Loading credential fields…'
+                          : credentialFields.length
+                            ? 'Select credential field'
+                            : credentialId.trim()
+                              ? 'Enter a valid credential ID'
+                              : 'Enter credential ID first'}
+                      </option>
+                      {credentialFields.map((field) => <option key={field} value={field}>{field}</option>)}
+                    </select>
+                  )}
                   <select
                     className="form-select"
                     value={ruleOperator}
@@ -260,13 +289,30 @@ export default function VerifierDashboard({ account, showToast }) {
                   {loading ? 'Verifying Cryptography & Rules...' : 'Execute Automated Verification'}
                 </button>
               </div>
+              {targetMode === 'group' && <p style={{ color: 'var(--text-muted)', fontSize: '0.82rem', marginTop: 10 }}>Every active credential from that issuer is signature checked. Results show aggregate counts only; student names and individual claim values are not disclosed.</p>}
             </div>
           </div>
         </form>
       </div>
 
       {/* Verification Result Display */}
-      {verifyResult && verifyResult.transaction && (
+      {verifyResult?.transaction?.credentialType === 'issuer_group' && (
+        <div className="result-box eligible" style={{ marginTop: 24 }}>
+          <div className="result-title"><CheckCircle2 size={30} color="var(--accent-emerald)" /><span style={{ color: 'var(--accent-emerald)' }}>ISSUER GROUP VERIFICATION COMPLETE</span></div>
+          <p style={{ margin: '12px 0' }}>{verifyResult.verificationDetails.issuerName} · {verifyResult.transaction.ruleApplied}</p>
+          <div className="grid-2" style={{ marginTop: 16 }}>
+            <div><strong>Eligible students:</strong> <span className="code-block">{verifyResult.summary.eligibleCount}</span></div>
+            <div><strong>Credentials verified:</strong> <span className="code-block">{verifyResult.summary.verifiedCredentials} / {verifyResult.summary.totalCredentials}</span></div>
+            <div><strong>Revoked credentials:</strong> <span className="code-block">{verifyResult.summary.revokedCredentials}</span></div>
+            <div><strong>Invalid or tampered:</strong> <span className="code-block">{verifyResult.summary.invalidCredentials}</span></div>
+            <div><strong>Credentials missing this claim:</strong> <span className="code-block">{verifyResult.summary.missingFieldCount}</span></div>
+          </div>
+          <p style={{ marginTop: 12, color: 'var(--text-secondary)' }}>The group ID is stable. Newly issued credentials from this issuer are included in the next verification.</p>
+          <small>Transaction {verifyResult.transaction.transactionId} · {new Date(verifyResult.transaction.checkedAt).toLocaleString()}</small>
+        </div>
+      )}
+
+      {verifyResult && verifyResult.transaction && verifyResult.transaction.credentialType !== 'issuer_group' && (
         <div className={`result-box ${verifyResult.transaction.result === 'eligible' ? 'eligible' : 'not_eligible'}`}>
           <div className="result-title">
             {verifyResult.transaction.result === 'eligible' ? (
@@ -375,7 +421,7 @@ export default function VerifierDashboard({ account, showToast }) {
                 transactions.map((tx) => (
                   <tr key={tx.transactionId}>
                     <td className="code-block" style={{ fontSize: '0.8rem', padding: '4px 8px' }}>{tx.transactionId}</td>
-                    <td className="code-block" style={{ fontSize: '0.8rem', padding: '4px 8px' }}>{tx.credentialId}</td>
+                    <td className="code-block" style={{ fontSize: '0.8rem', padding: '4px 8px' }}>{tx.groupCredentialId || tx.credentialId}</td>
                     <td>{tx.verifierName}</td>
                     <td><span style={{ fontFamily: 'var(--font-mono)', fontSize: '0.8rem' }}>{tx.ruleApplied}</span></td>
                     <td>
@@ -386,7 +432,9 @@ export default function VerifierDashboard({ account, showToast }) {
                       )}
                     </td>
                     <td>
-                      {tx.result === 'eligible' ? (
+                      {tx.credentialType === 'issuer_group' ? (
+                        <span className="badge badge-info">GROUP VERIFIED · {tx.eligibleCount}/{tx.totalCredentials} MATCHED</span>
+                      ) : tx.result === 'eligible' ? (
                         <span className="badge badge-success">ELIGIBLE</span>
                       ) : (
                         <span className="badge badge-danger">NOT ELIGIBLE</span>

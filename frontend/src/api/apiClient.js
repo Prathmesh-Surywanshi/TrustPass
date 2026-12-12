@@ -23,6 +23,8 @@ export const registerIssuerApi = async (name, customId) => {
   return res.data;
 };
 
+export const getIssuerProfileApi = async () => (await axios.get(`${API_BASE}/issuer/profile`)).data;
+
 export const issueCredentialApi = async (payload) => {
   const res = await axios.post(`${API_BASE}/issuer/issue`, payload);
   return res.data;
@@ -64,6 +66,8 @@ export const verifyCredentialApi = async (payload) => {
   const res = await axios.post(`${API_BASE}/verifier/verify`, payload);
   return res.data;
 };
+
+export const verifyIssuerGroupApi = async (payload) => (await axios.post(`${API_BASE}/verifier/verify-group`, payload)).data;
 
 export const getCredentialFieldsApi = async (credentialId) => {
   const res = await axios.get(`${API_BASE}/verifier/credentials/${encodeURIComponent(credentialId)}/fields`);

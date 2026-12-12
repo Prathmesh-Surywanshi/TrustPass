@@ -1,11 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { registerIssuerApi, issueCredentialApi, revokeCredentialApi } from '../api/apiClient';
+import { registerIssuerApi, getIssuerProfileApi, issueCredentialApi, revokeCredentialApi } from '../api/apiClient';
 import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert, Plus, Trash2 } from 'lucide-react';
 
 export default function IssuerDashboard({ account, onAccountUpdate, showToast }) {
   // Issuer Registration State
   const [issuerCustomId, setIssuerCustomId] = useState('');
   const [registeredIssuer, setRegisteredIssuer] = useState(null);
+  const [groupIdCopied, setGroupIdCopied] = useState(false);
 
   // Issue Credential State
   const [selectedIssuerId, setSelectedIssuerId] = useState(account.entityId || '');
@@ -24,6 +25,15 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
 
   useEffect(() => {
     setSelectedIssuerId(account.entityId || '');
+  }, [account.entityId]);
+
+  useEffect(() => {
+    if (!account.entityId) return;
+    let active = true;
+    getIssuerProfileApi().then((response) => {
+      if (active && response.issuer) setRegisteredIssuer(response.issuer);
+    }).catch(() => {});
+    return () => { active = false; };
   }, [account.entityId]);
 
   const handleRegisterIssuer = async (e) => {
@@ -252,6 +262,18 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
               <div style={{ marginBottom: 8 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Issuer ID: </span>
                 <span className="code-block" style={{ display: 'inline-block', padding: '2px 8px' }}>{account.entityId}</span>
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Stable Group Credential ID (share with verifiers):</span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 4, flexWrap: 'wrap' }}>
+                  <span className="code-block" style={{ display: 'inline-block', padding: '6px 10px' }}>{registeredIssuer?.groupCredentialId || 'Loading group ID...'}</span>
+                  <button type="button" className="btn btn-secondary" disabled={!registeredIssuer?.groupCredentialId} onClick={() => {
+                    copyToClipboard(registeredIssuer.groupCredentialId);
+                    setGroupIdCopied(true);
+                    setTimeout(() => setGroupIdCopied(false), 2000);
+                  }}><Copy size={14} />{groupIdCopied ? 'Copied' : 'Copy Group ID'}</button>
+                </div>
+                <small style={{ color: 'var(--text-muted)' }}>This ID stays the same as you add students. Verifiers can use it to check aggregate eligibility across your issuer credentials.</small>
               </div>
               <div style={{ marginBottom: 8 }}>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Decentralized Identifier (DID):</span>

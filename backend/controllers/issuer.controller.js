@@ -23,6 +23,7 @@ async function registerIssuer(req, res) {
 
     const issuerObj = {
       issuerId,
+      groupCredentialId: `GROUP-${randomUUID().replace(/-/g, '').toUpperCase()}`,
       name: req.user.name,
       issuerDID: did,
       publicKey,
@@ -41,6 +42,24 @@ async function registerIssuer(req, res) {
     });
   } catch (err) {
     console.error('Error registering issuer:', err);
+    return res.status(500).json({ success: false, error: 'The request could not be completed.' });
+  }
+}
+
+async function getIssuerProfile(req, res) {
+  try {
+    if (!req.user.entityId) return res.status(404).json({ success: false, error: 'Register an issuer profile first.' });
+    const issuer = await getGunData('issuers', req.user.entityId);
+    if (!issuer) return res.status(404).json({ success: false, error: 'Issuer profile was not found.' });
+
+    // Backfill old issuer records once, keeping the generated group ID stable thereafter.
+    if (!issuer.groupCredentialId) {
+      issuer.groupCredentialId = `GROUP-${randomUUID().replace(/-/g, '').toUpperCase()}`;
+      gun.get('issuers').get(issuer.issuerId).put({ groupCredentialId: issuer.groupCredentialId });
+    }
+    return res.json({ success: true, issuer });
+  } catch (err) {
+    console.error('Error fetching issuer profile:', err);
     return res.status(500).json({ success: false, error: 'The request could not be completed.' });
   }
 }
@@ -192,5 +211,5 @@ async function revokeCredential(req, res) {
   }
 }
 
-module.exports = { registerIssuer, issueCredential, getIssuers, revokeCredential };
+module.exports = { registerIssuer, getIssuerProfile, issueCredential, getIssuers, revokeCredential };
 
