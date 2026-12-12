@@ -21,10 +21,10 @@ export default function IssuedHistory({ revision, refresh, copy, copiedId, selec
     </div>
     <RecordFilters {...controls} searchLabel="Search credential or holder ID" />
     {status ? <p role="status">{status}</p> : visible.length ? <div className="table-wrapper"><table className="data-table">
-      <thead><tr><th>Credential ID</th><th>Holder</th><th>Schema</th><th>Status</th><th>Issued</th><th>Actions</th></tr></thead>
+      <thead><tr><th>Credential ID</th><th>Holder</th><th>Schema</th><th>Status</th><th>Signing key</th><th>Issued</th><th>Actions</th></tr></thead>
       <tbody>{visible.map((record) => <tr key={record.credentialId}>
         <td>{record.credentialId}</td><td>{record.holderId}</td><td>{record.schemaType}</td><td>{record.status}</td>
-        <td>{new Date(record.issuedAt).toLocaleDateString()}</td><td>
+        <td>v{record.signingKeyVersion}</td><td>{new Date(record.issuedAt).toLocaleDateString()}</td><td>
           <button className="btn btn-secondary" onClick={() => copy(record.credentialId)}>{copiedId === record.credentialId ? 'Copied' : 'Copy ID'}</button>
           {record.status === 'active' && <button className="btn btn-secondary" onClick={() => selectForRevocation(record.credentialId)}>Select for revocation</button>}
         </td></tr>)}</tbody>

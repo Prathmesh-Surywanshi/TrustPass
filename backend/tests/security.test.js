@@ -289,4 +289,46 @@ test('API flows enforce role and profile ownership while supporting private cred
     assert.equal((await readProfile()).body.issuer.groupCredentialId, first.body.issuer.groupCredentialId);
     assert.equal((await checkGroup(first.body.issuer.groupCredentialId)).body.summary.totalCredentials, 0);
   });
+
+  await t.test('rotation preserves historical signatures and compromise invalidates only the affected versions', async () => {
+    const rotate = (version, reason, cookie = issuerSignup.cookie, password = 'long secure phrase 46') =>
+      request('POST', '/api/issuer/keys/rotate', { cookie, body: { version, reason, password } });
+    const rule = { ruleField: 'PCM', ruleOperator: '>=', ruleValue: 85 };
+    const verify = (id) => request('POST', '/api/verifier/verify', {
+      cookie: verifierSignup.cookie, body: { credentialId: id, ...rule },
+    });
+    const group = () => request('POST', '/api/verifier/verify-group', {
+      cookie: verifierSignup.cookie, body: { groupCredentialId: issuerProfile.body.issuer.groupCredentialId, ...rule },
+    });
+
+    assert.equal((await rotate(1, 'retire', holderCookie)).status, 403);
+    assert.equal((await rotate(1, 'retire', issuerSignup.cookie, 'incorrect')).status, 403);
+    const rotated = await rotate(1, 'retire');
+    assert.equal(rotated.status, 200);
+    assert.equal(rotated.body.issuer.keyVersion, 2);
+    assert.equal(rotated.body.issuer.keyHistory[0].did, issuerProfile.body.issuer.issuerDID);
+    assert.notEqual(rotated.body.issuer.issuerDID, issuerProfile.body.issuer.issuerDID);
+    assert.equal((await rotate(1, 'retire')).status, 409);
+    assert.equal((await verify(credentialId)).body.transaction.result, 'revoked');
+    assert.equal((await group()).body.summary.verifiedCredentials, 3);
+    const issued = await request('POST', '/api/issuer/issue', {
+      cookie: issuerSignup.cookie, body: { issuerId: 'ISSUER-TEST001', holderId: 'HOLDER-TEST001', schemaType: 'marksheet', data: { name: 'Test holder', PCM: 92 } },
+    });
+    assert.equal(issued.status, 200);
+    assert.equal((await require('../db/gunSetup').getGunData('credentials', issued.body.credentialId)).signingKeyVersion, 2);
+    assert.equal((await rotate(1, 'compromised')).body.issuer.keyVersion, 2);
+    assert.equal((await verify(credentialId)).body.transaction.result, 'compromised_signing_key');
+    assert.equal((await verify(issued.body.credentialId)).body.transaction.result, 'eligible');
+    const summary = (await group()).body.summary;
+    assert.equal(summary.invalidCredentials, 4);
+    assert.equal(summary.eligibleCount, 1);
+    assert.equal((await rotate(2, 'compromised')).body.issuer.keyVersion, 3);
+    assert.equal((await verify(issued.body.credentialId)).body.transaction.result, 'compromised_signing_key');
+    const directory = (await request('GET', '/api/issuer/list')).body.issuers;
+    const published = directory.find((item) => item.issuerId === 'ISSUER-TEST001');
+    assert.deepEqual(published.keyHistory.map((item) => item.status), ['compromised', 'compromised', 'active']);
+    assert.doesNotMatch(JSON.stringify(published), /PRIVATE KEY|groupCredentialId/);
+    const audit = (await request('GET', '/api/audit/mine', { cookie: issuerSignup.cookie })).body.events;
+    assert.ok(audit.some((event) => event.action === 'issuer_key_compromised'));
+  });
 });

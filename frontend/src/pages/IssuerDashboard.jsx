@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import IssuedHistory from '../components/IssuedHistory';
+import IssuerKeys from '../components/IssuerKeys';
 import { registerIssuerApi, getIssuerProfileApi, issueCredentialApi, revokeCredentialApi } from '../api/apiClient';
 import { Building2, Key, Award, CheckCircle2, Copy, Sparkles, ShieldAlert, Plus, Trash2 } from 'lucide-react';
 
@@ -423,6 +424,7 @@ export default function IssuerDashboard({ account, onAccountUpdate, showToast })
         </div>
       </div>
 
+      {registeredIssuer && <IssuerKeys issuer={registeredIssuer} onUpdate={setRegisteredIssuer} />}
       {account.entityId && <IssuedHistory revision={revision} refresh={refreshHistory} copy={copyToClipboard} copiedId={copiedId}
         selectForRevocation={(id) => {
           setRevokeCredId(id);

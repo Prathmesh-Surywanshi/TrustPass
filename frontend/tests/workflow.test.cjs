@@ -13,7 +13,7 @@ test('issue, find, verify, revoke and delete a credential across three workspace
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const base = 'http://127.0.0.1:' + server.address().port;
   Object.assign(process.env, {
-    NODE_ENV: 'test', GUN_HOST: '127.0.0.1', GUN_PORT: '0', GUN_AXE_ENABLED: 'false',
+    NODE_ENV: 'test', TRUSTPASS_SERVE_FRONTEND: 'true', GUN_HOST: '127.0.0.1', GUN_PORT: '0', GUN_AXE_ENABLED: 'false',
     TRUSTPASS_ALLOWED_ORIGINS: base, GUN_DATA_PATH: path.join(dir, 'gun'),
     AUTH_STORE_PATH: path.join(dir, 'accounts.json'), TRUSTPASS_KEYSTORE_PATH: path.join(dir, 'keys.enc'),
     TRUSTPASS_DATA_KEY: '1'.repeat(64), TRUSTPASS_KEYSTORE_KEY: '2'.repeat(64),
@@ -22,9 +22,7 @@ test('issue, find, verify, revoke and delete a credential across three workspace
   });
   const backend = createRequire(path.resolve(__dirname, '../../backend/package.json'));
   const app = backend('./server');
-  const dist = path.resolve(__dirname, '../dist');
-  app.use(backend('express').static(dist));
-  app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+  // Serve the built dashboards through the same Express routes used on Render.
   server.on('request', app);
   let browser;
   t.after(async () => {
@@ -66,6 +64,11 @@ test('issue, find, verify, revoke and delete a credential across three workspace
   const history = issuer.locator('section').filter({ has: issuer.getByRole('heading', { name: 'Issued credentials', exact: true }) });
   const idCell = history.getByRole('cell', { name: /^CRED-/ });
   const id = await idCell.innerText();
+  await issuer.getByText(/Manage signing keys/).click();
+  await issuer.getByLabel('Key action').selectOption('retire/1');
+  await issuer.getByLabel('Confirm your password').fill('sample classroom password');
+  await issuer.getByRole('button', { name: 'Confirm key update' }).click();
+  await issuer.getByText('Signing key history updated.').waitFor();
   await issuer.reload();
   await idCell.waitFor();
   await history.getByLabel('Statuses').selectOption('revoked');

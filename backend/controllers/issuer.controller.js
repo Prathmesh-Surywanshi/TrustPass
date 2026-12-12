@@ -3,9 +3,9 @@ const { generateKeyPair } = require('../crypto/keys');
 const { hashData } = require('../crypto/hash');
 const { signHash } = require('../crypto/sign');
 const { encryptCredentialData } = require('../crypto/credentialData');
-const { savePrivateKey, getPrivateKey } = require('../db/keystore');
+const { savePrivateKey, signingKey, publicIssuer, publicDirectory, changeIssuerKey } = require('../db/keystore');
 const { createHash, randomUUID } = require('crypto');
-const { setAccountEntity } = require('../auth/authStore');
+const { setAccountEntity, authenticate } = require('../auth/authStore');
 const { recordAuditEvent } = require('../audit/auditLog');
 
 async function registerIssuer(req, res) {
@@ -37,7 +37,7 @@ async function registerIssuer(req, res) {
     return res.json({
       success: true,
       message: 'Issuer registered successfully',
-      issuer: issuerObj,
+      issuer: publicIssuer(issuerObj),
       account,
     });
   } catch (err) {
@@ -62,12 +62,31 @@ async function getIssuerProfile(req, res) {
           else resolve();
         });
       });
-      return res.json({ success: true, issuer: { ...issuer, groupCredentialId } });
+      return res.json({ success: true, issuer: publicIssuer({ ...issuer, groupCredentialId }) });
     }
-    return res.json({ success: true, issuer });
+    return res.json({ success: true, issuer: publicIssuer(issuer) });
   } catch (err) {
     console.error('Error fetching issuer profile:', err);
     return res.status(500).json({ success: false, error: 'The request could not be completed.' });
+  }
+}
+
+async function rotateKey(req, res) {
+  const { version, reason, password } = req.body || {};
+  if (!Number.isSafeInteger(version) || version < 1 || !['retire', 'compromised'].includes(reason)) {
+    return res.status(400).json({ success: false, error: 'Select a valid signing key and rotation reason.' });
+  }
+  try {
+    if (!req.user.entityId || !authenticate(req.user.email, password)) {
+      return res.status(403).json({ success: false, error: 'A linked issuer and your current password are required.' });
+    }
+    const issuer = await getGunData('issuers', req.user.entityId);
+    if (!issuer) return res.status(404).json({ success: false, error: 'Issuer profile is unavailable.' });
+    const profile = changeIssuerKey(issuer, version, reason);
+    recordAuditEvent(req.user, reason === 'retire' ? 'issuer_key_rotated' : 'issuer_key_compromised', 'issuer_key', issuer.issuerId + '/v' + version);
+    return res.json({ success: true, issuer: profile });
+  } catch (error) {
+    return res.status(error.status || 500).json({ success: false, error: error.status ? error.message : 'Key update failed.' });
   }
 }
 
@@ -124,7 +143,7 @@ async function issueCredential(req, res) {
     }
 
     // Resolve private key
-    const privKey = getPrivateKey(issuerId);
+    const { privateKey: privKey, version: signingKeyVersion } = signingKey(issuerId);
     if (!privKey) {
       return res.status(400).json({
         success: false,
@@ -134,12 +153,12 @@ async function issueCredential(req, res) {
 
     const credentialId = 'CRED-' + randomUUID().replace(/-/g, '').toUpperCase();
     const issuedAt = new Date().toISOString();
-    const signedPayload = { credentialId, issuerId, holderId, schemaType: resolvedSchema, issuedAt, data: parsedData };
+    const signedPayload = { credentialId, issuerId, holderId, schemaType: resolvedSchema, issuedAt, data: parsedData, signingKeyVersion };
     const dataHash = hashData(signedPayload);
     const signature = signHash(dataHash, privKey);
 
     const credentialRecord = {
-      credentialId,
+      credentialId, signingKeyVersion,
       issuerId,
       holderId,
       schemaType: resolvedSchema,
@@ -173,8 +192,8 @@ async function getIssuedCredentials(req, res) {
   try {
     const records = await getGunCollection('credentials');
     const credentials = records.filter((record) => record.issuerId === req.user.entityId)
-      .map(({ credentialId, holderId, schemaType, status, revocationSignature, issuedAt }) => ({
-        credentialId, holderId, schemaType, status: revocationSignature ? 'revoked' : status, issuedAt,
+      .map(({ credentialId, holderId, schemaType, status, revocationSignature, issuedAt, signingKeyVersion = 1 }) => ({
+        credentialId, holderId, schemaType, signingKeyVersion, status: revocationSignature ? 'revoked' : status, issuedAt,
       }))
       .sort((a, b) => (b.issuedAt || '').localeCompare(a.issuedAt || ''));
     return res.json({ success: true, credentials });
@@ -186,9 +205,7 @@ async function getIssuedCredentials(req, res) {
 async function getIssuers(req, res) {
   try {
     const issuers = await getGunCollection('issuers');
-    const directory = issuers.map(({ issuerId, issuerDID, name, publicKey, createdAt }) => ({
-      issuerId, issuerDID, name, publicKey, createdAt,
-    }));
+    const directory = publicDirectory(issuers);
     return res.json({ success: true, issuers: directory });
   } catch (err) {
     return res.status(500).json({ success: false, error: 'The request could not be completed.' });
@@ -210,15 +227,16 @@ async function revokeCredential(req, res) {
     if (!req.user.entityId || credential.issuerId !== req.user.entityId) {
       return res.status(403).json({ success: false, error: 'You can only revoke credentials issued by your linked issuer profile.' });
     }
-    const issuerPrivateKey = getPrivateKey(req.user.entityId);
+    const { privateKey: issuerPrivateKey, version: revocationKeyVersion } = signingKey(req.user.entityId);
     if (!issuerPrivateKey) return res.status(503).json({ success: false, error: 'Signing key is unavailable. Contact the issuer administrator.' });
 
     const revokedAt = new Date().toISOString();
-    const revocationHash = hashData({ credentialId, issuerId: req.user.entityId, status: 'revoked', revokedAt });
+    const revocationHash = hashData({ credentialId, issuerId: req.user.entityId, status: 'revoked', revokedAt, revocationKeyVersion });
     const revocationSignature = signHash(revocationHash, issuerPrivateKey);
     gun.get('credentials').get(credentialId).put({
       status: 'revoked',
       revocationIssuerId: req.user.entityId,
+      revocationKeyVersion,
       revokedAt,
       revocationSignature,
     });
@@ -236,5 +254,5 @@ async function revokeCredential(req, res) {
   }
 }
 
-module.exports = { registerIssuer, getIssuerProfile, getIssuedCredentials, issueCredential, getIssuers, revokeCredential };
+module.exports = { registerIssuer, getIssuerProfile, getIssuedCredentials, issueCredential, getIssuers, revokeCredential, rotateKey };
 

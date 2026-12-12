@@ -42,6 +42,7 @@ function MarksheetTest() {
               <option value="eligible">Eligible</option>
               <option value="not_eligible">Below threshold</option>
               <option value="revoked">Revoked</option>
+              <option value="compromised_signing_key">Issuer signing key compromised</option>
             </select>
           </label>
         </div>

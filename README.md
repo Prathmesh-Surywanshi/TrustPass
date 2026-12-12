@@ -4,7 +4,7 @@
 
 > **Current implementation note:** The project now uses role-based sign-in and protected API routes. The original Section 6 code snippets are historical scaffolding and must not be copied as current security guidance. See Sections 7–9 and **Current Security Setup** for the current behavior.
 
-This document is the single source of truth for the team. It explains exactly what to build, in what order, with what tools, and why — from an empty folder to a working demo.
+For the hosted classroom setup, issuer key rotation, and backup and recovery steps, see the [deployment guide](docs/deployment.md).
 
 ---
 

@@ -165,7 +165,7 @@ export default function IssuerDirectoryPage() {
         <div className="grid-2" style={{ gap: 20 }}>
           <div>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', lineHeight: 1.8 }}>
-              New issuer profiles encode the complete Ed25519 public key in their DID. Older profiles retain their original identifier.
+              Each new signing key has its own DID. The issuer ID stays the same across rotations. The directory displays the current key’s DID.
             </p>
           </div>
           <div>

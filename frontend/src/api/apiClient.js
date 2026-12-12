@@ -27,6 +27,8 @@ export const getIssuerProfileApi = async () => (await axios.get(`${API_BASE}/iss
 
 export const getIssuedCredentialsApi = async () => (await axios.get(`${API_BASE}/issuer/credentials`)).data;
 
+export const rotateIssuerKeyApi = async (payload) => (await axios.post(`${API_BASE}/issuer/keys/rotate`, payload)).data;
+
 export const issueCredentialApi = async (payload) => {
   const res = await axios.post(`${API_BASE}/issuer/issue`, payload);
   return res.data;

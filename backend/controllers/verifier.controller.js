@@ -1,6 +1,6 @@
 const { gun, getGunData, getGunCollection } = require('../db/gunSetup');
-const { hashData } = require('../crypto/hash');
-const { verifySignature } = require('../crypto/sign');
+const { checkCredentialProof } = require('../crypto/credentialProof');
+const { issuerKeys } = require('../db/keystore');
 const { decryptCredentialData } = require('../crypto/credentialData');
 const { recordAuditEvent } = require('../audit/auditLog');
 const { randomUUID } = require('crypto');
@@ -79,33 +79,13 @@ async function verifyCredential(req, res) {
       return res.status(422).json({ success: false, error: 'Credential payload is invalid.' });
     }
 
-    // 4. Check Data Hash & Signature & Revocation Status
-    const signedPayload = {
-      credentialId: credential.credentialId,
-      issuerId: credential.issuerId,
-      holderId: credential.holderId,
-      schemaType: credential.schemaType,
-      issuedAt: credential.issuedAt,
-      data: parsedData,
-    };
-    const recomputedHash = hashData(signedPayload);
-    const tampered = recomputedHash !== credential.dataHash;
-    const sigValid = !tampered && verifySignature(credential.dataHash, credential.signature, issuer.publicKey);
-    const isRevoked = credential.status === 'revoked' || Boolean(credential.revocationSignature);
-    const revocationHash = credential.revocationSignature && hashData({
-      credentialId: credential.credentialId,
-      issuerId: credential.revocationIssuerId,
-      status: 'revoked',
-      revokedAt: credential.revokedAt,
-    });
-    const revocationValid = isRevoked && Boolean(
-      credential.revocationIssuerId === credential.issuerId && credential.revocationSignature &&
-      verifySignature(revocationHash, credential.revocationSignature, issuer.publicKey)
-    );
+    const { tampered, signatureValid: sigValid, compromised, isRevoked, revocationValid } = checkCredentialProof(credential, parsedData, issuerKeys(issuer));
 
     let result;
     let actualValue = null;
-    if (!sigValid) {
+    if (compromised) {
+      result = 'compromised_signing_key';
+    } else if (!sigValid) {
       result = tampered ? 'tampered_data' : 'invalid_signature';
     } else if (isRevoked) {
       result = revocationValid ? 'revoked' : 'invalid_revocation_record';
@@ -207,6 +187,7 @@ async function verifyIssuerGroup(req, res) {
     const credentials = allCredentials.filter((item) => item.issuerId === issuer.issuerId);
     const summary = { totalCredentials: credentials.length, verifiedCredentials: 0, eligibleCount: 0, invalidCredentials: 0, revokedCredentials: 0, missingFieldCount: 0 };
 
+    const keys = issuerKeys(issuer);
     for (const credential of credentials) {
       let data;
       try { data = decryptCredentialData(credential.data); } catch {
@@ -218,27 +199,7 @@ async function verifyIssuerGroup(req, res) {
         continue;
       }
 
-      const signedPayload = {
-        credentialId: credential.credentialId,
-        issuerId: credential.issuerId,
-        holderId: credential.holderId,
-        schemaType: credential.schemaType,
-        issuedAt: credential.issuedAt,
-        data,
-      };
-      const tampered = hashData(signedPayload) !== credential.dataHash;
-      const signatureValid = !tampered && verifySignature(credential.dataHash, credential.signature, issuer.publicKey);
-      const isRevoked = credential.status === 'revoked' || Boolean(credential.revocationSignature);
-      const revocationHash = credential.revocationSignature && hashData({
-        credentialId: credential.credentialId,
-        issuerId: credential.revocationIssuerId,
-        status: 'revoked',
-        revokedAt: credential.revokedAt,
-      });
-      const revocationValid = isRevoked && Boolean(
-        credential.revocationIssuerId === credential.issuerId && credential.revocationSignature &&
-        verifySignature(revocationHash, credential.revocationSignature, issuer.publicKey)
-      );
+      const { signatureValid, isRevoked, revocationValid } = checkCredentialProof(credential, data, keys);
 
       if (!signatureValid) {
         summary.invalidCredentials += 1;

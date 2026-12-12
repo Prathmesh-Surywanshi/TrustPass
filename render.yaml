@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: trustpass
+    runtime: node
+    plan: 0.5c-512mb
+    branch: main
+    buildCommand: npm ci --prefix backend --omit=dev && npm ci --prefix frontend --include=dev && npm run build --prefix frontend
+    startCommand: node backend/server.js
+    healthCheckPath: /api/health
+    disk:
+      name: trustpass-data
+      mountPath: /opt/render/project/src/backend/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: 24.x
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: GUN_HOST
+        value: 127.0.0.1
+      - key: GUN_AXE_ENABLED
+        value: "false"
+      - key: ENABLE_DEMO_TAMPERING
+        value: "false"
+      - key: TRUSTPASS_KEYSTORE_KEY
+        sync: false
+      - key: TRUSTPASS_DATA_KEY
+        sync: false
+      - key: TRUSTPASS_ISSUER_INVITE_CODE
+        generateValue: true
+      - key: TRUSTPASS_VERIFIER_INVITE_CODE
+        generateValue: true

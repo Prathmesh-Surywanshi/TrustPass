@@ -10,9 +10,11 @@ const auditRoutes = require('./routes/audit.routes');
 const { requireRequestHeader, apiRateLimit } = require('./auth/middleware');
 
 const app = express();
-const allowedOrigins = new Set((process.env.TRUSTPASS_ALLOWED_ORIGINS || 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:4173')
+const siteOrigin = process.env.TRUSTPASS_ALLOWED_ORIGINS || process.env.RENDER_EXTERNAL_URL;
+if (process.env.RENDER === 'true') app.set('trust proxy', 1);
+const allowedOrigins = new Set((siteOrigin || 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:4173')
   .split(',').map((origin) => origin.trim()).filter(Boolean));
-if (process.env.NODE_ENV === 'production' && !process.env.TRUSTPASS_ALLOWED_ORIGINS) {
+if (process.env.NODE_ENV === 'production' && !siteOrigin) {
   throw new Error('TRUSTPASS_ALLOWED_ORIGINS must be configured in production.');
 }
 if (process.env.NODE_ENV === 'production' && (!/^[a-f0-9]{64}$/i.test(process.env.TRUSTPASS_KEYSTORE_KEY || '') || !/^[a-f0-9]{64}$/i.test(process.env.TRUSTPASS_DATA_KEY || ''))) {
@@ -50,6 +52,17 @@ app.use('/api/audit', auditRoutes);
 app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', service: 'TrustPass Backend', timestamp: new Date().toISOString() });
 });
+
+if (process.env.NODE_ENV === 'production' || process.env.TRUSTPASS_SERVE_FRONTEND === 'true') {
+  const path = require('node:path');
+  const fs = require('node:fs');
+  const dist = path.resolve(__dirname, '../frontend/dist');
+  const index = path.join(dist, 'index.html');
+  fs.accessSync(index, fs.constants.R_OK);
+  app.use(express.static(dist));
+  app.get(['/login', '/issuer', '/holder', '/verifier', '/directory', '/audit', '/demo-test'], (_req, res) => res.sendFile(index));
+  app.use('/api', (_req, res) => res.status(404).json({ success: false, error: 'Unknown API route.' }));
+}
 
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);

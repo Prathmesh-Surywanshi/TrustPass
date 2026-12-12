@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const { generateKeyPair } = require('../crypto/keys');
 
 const KEYSTORE_PATH = process.env.TRUSTPASS_KEYSTORE_PATH || path.join(__dirname, '..', 'data', 'keystore.enc');
 const DEV_KEY_PATH = path.join(__dirname, '..', 'data', '.keystore-master-key');
@@ -55,7 +56,65 @@ function savePrivateKey(id, privateKeyPem) {
 }
 
 function getPrivateKey(id) {
-  return readKeystore()[id] || null;
+  return signingKey(id).privateKey || null;
 }
 
-module.exports = { savePrivateKey, getPrivateKey };
+// Legacy entries are PEM strings. A rotated entry atomically replaces that
+// string with the current private key and the issuer's public verification history.
+function signingKey(issuerId) {
+  const entry = readKeystore()[issuerId];
+  return typeof entry === 'string'
+    ? { version: 1, privateKey: entry }
+    : { version: entry?.history.length, privateKey: entry?.privateKey };
+}
+
+function publicHistory(issuer, entry) {
+  if (!entry) throw new Error('Issuer verification history is unavailable.');
+  return entry.history || [{
+    version: 1, did: issuer.issuerDID, publicKey: issuer.publicKey,
+    status: 'active', createdAt: issuer.createdAt,
+  }];
+}
+
+function issuerKeys(issuer) {
+  return publicHistory(issuer, readKeystore()[issuer.issuerId]);
+}
+
+function publicIssuer(issuer, history = issuerKeys(issuer)) {
+  const active = history.at(-1);
+  const { _: metadata, ...profile } = issuer;
+  return { ...profile, issuerDID: active.did, publicKey: active.publicKey, keyVersion: active.version, keyHistory: history };
+}
+
+function publicDirectory(issuers) {
+  const store = readKeystore();
+  return issuers.map(({ issuerId, issuerDID, publicKey, name, createdAt }) => {
+    const profile = { issuerId, issuerDID, publicKey, name, createdAt };
+    return publicIssuer(profile, publicHistory(profile, store[issuerId]));
+  });
+}
+
+function changeIssuerKey(issuer, version, reason) {
+  const store = readKeystore();
+  const entry = store[issuer.issuerId];
+  if (!entry) throw Object.assign(new Error('Issuer signing key is unavailable.'), { status: 503 });
+  const history = publicHistory(issuer, entry);
+  const current = history.at(-1);
+  const target = history.find((key) => key.version === version);
+  if (!target || target.status === 'compromised' || (target !== current && reason !== 'compromised')) {
+    throw Object.assign(new Error('Key history changed. Refresh your issuer profile.'), { status: 409 });
+  }
+  const now = new Date().toISOString();
+  target.status = reason === 'compromised' ? 'compromised' : 'retired';
+  if (reason === 'compromised') target.compromisedAt = now;
+  if (target === current) {
+    const next = generateKeyPair();
+    target.retiredAt = now;
+    history.push({ version: current.version + 1, did: next.did, publicKey: next.publicKey, status: 'active', createdAt: now });
+    store[issuer.issuerId] = { privateKey: next.privateKey, history };
+  }
+  writeKeystore(store);
+  return publicIssuer(issuer, history);
+}
+
+module.exports = { savePrivateKey, getPrivateKey, signingKey, issuerKeys, publicIssuer, publicDirectory, changeIssuerKey };
