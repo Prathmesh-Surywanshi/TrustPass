@@ -450,7 +450,7 @@ The current account and session stores are designed for a local classroom demo. 
 2. For local development, the backend creates ignored local encryption keys automatically. For deployment, set `TRUSTPASS_KEYSTORE_KEY` and `TRUSTPASS_DATA_KEY` to separate cryptographically random 32-byte values encoded as 64 hex characters. Store them in the deployment secret manager.
 3. Set `TRUSTPASS_ALLOWED_ORIGINS` to the exact frontend origins. Production also requires the encryption keys.
 4. Run the backend and frontend, create the three role accounts, and follow the demo sequence above.
-5. Keep `ENABLE_DEMO_TAMPERING=false` except in an isolated development demo. The matching frontend option is also required to show the demo page.
+5. Verifiers can open Demo Test Lab from their workspace to test a marksheet and review edge cases. Keep `ENABLE_DEMO_TAMPERING=false` except in an isolated development demo. The matching frontend option enables the data-changing controls in that demo.
 
 Passwords are stored as scrypt hashes; sessions use HTTP-only, SameSite cookies; private signing keys and credential claims are encrypted before local persistence. Credential signatures cover both the claims and the credential identity metadata, and revocation records carry an issuer signature. Role and ownership checks run on the API. Each account can read only its own activity history.
 

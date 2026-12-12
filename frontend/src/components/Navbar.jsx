@@ -14,12 +14,12 @@ export default function Navbar({ account, onLogout }) {
   const primaryItems = [
     { path: '/', label: 'Overview', icon: Home },
     roleItems[account.role],
+    ...(account.role === 'verifier' ? [{ path: '/demo-test', label: 'Demo Test Lab', icon: FlaskConical }] : []),
   ];
 
   const networkItems = [
     { path: '/directory', label: 'Issuer Directory', icon: BookOpen },
     { path: '/audit', label: 'My Activity', icon: History },
-    ...(account.role === 'verifier' && import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_TAMPERING === 'true' ? [{ path: '/demo-test', label: 'Demo Test Lab', icon: FlaskConical }] : []),
   ];
 
   const renderItems = (items) => items.map((item) => {

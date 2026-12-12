@@ -40,7 +40,7 @@ const portals = [
 const utilities = [
   { title: 'Issuer Directory', description: 'Browse trusted credential authorities.', path: '/directory', icon: Building2, tone: 'lavender' },
   { title: 'My Activity', description: 'Review actions performed by your account.', path: '/audit', icon: History, tone: 'orange' },
-  { title: 'Demo Test Lab', description: 'Run tamper and erasure checks.', path: '/demo-test', icon: FlaskConical, tone: 'peach' }
+  { title: 'Demo Test Lab', description: 'Test a marksheet and review verification scenarios.', path: '/demo-test', icon: FlaskConical, tone: 'peach' }
 ];
 
 export default function LandingPage({ account }) {
@@ -187,7 +187,7 @@ export default function LandingPage({ account }) {
       </section>
 
       <section className="utility-grid">
-        {utilities.filter((utility) => utility.path === '/directory' || utility.path === '/audit' || (utility.path === '/demo-test' && account.role === 'verifier' && import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_TAMPERING === 'true')).map(({ title, description, path, icon: Icon, tone }) => (
+        {utilities.filter((utility) => utility.path !== '/demo-test' || account.role === 'verifier').map(({ title, description, path, icon: Icon, tone }) => (
           <button key={path} className={`utility-widget utility-${tone}`} onClick={() => navigate(path)}>
             <div className="utility-icon"><Icon size={20} /></div><div><h3>{title}</h3><p>{description}</p></div><ArrowRight size={17} />
           </button>

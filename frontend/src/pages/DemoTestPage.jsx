@@ -2,6 +2,56 @@ import React, { useState } from 'react';
 import { tamperCredentialDemoApi, verifyCredentialApi } from '../api/apiClient';
 import { FlaskConical, ShieldAlert, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
 
+function MarksheetTest() {
+  const [credentialId, setCredentialId] = useState('');
+  const [expected, setExpected] = useState('eligible');
+  const [report, setReport] = useState('');
+  const [running, setRunning] = useState(false);
+
+  async function runTest(event) {
+    event.preventDefault();
+    setRunning(true);
+    setReport('');
+    try {
+      const response = await verifyCredentialApi({
+        credentialId: credentialId.trim(), ruleField: 'PCM', ruleOperator: '>=', ruleValue: '85',
+      });
+      const actual = response.transaction.result;
+      setReport(actual === expected
+        ? `Passed. The verifier returned the expected result (${actual}).`
+        : `Failed. Expected ${expected}, received ${actual}.`);
+    } catch (error) {
+      setReport(error.response?.data?.error || 'The verification request could not be completed.');
+    } finally {
+      setRunning(false);
+    }
+  }
+
+  return (
+    <section className="glass-panel" style={{ marginBottom: 24 }}>
+      <div className="panel-header"><h2 className="panel-title">Marksheet rule test</h2></div>
+      <p>Use an issued test marksheet and predict the result for PCM ≥ 85. Running the check records a verification in your activity.</p>
+      <form onSubmit={runTest} onChange={() => setReport('')}>
+        <div className="grid-2">
+          <label className="form-group">Credential ID
+            <input className="form-input" required value={credentialId} disabled={running}
+              onChange={(event) => setCredentialId(event.target.value)} placeholder="CRED-…" />
+          </label>
+          <label className="form-group">Expected result
+            <select className="form-select" value={expected} disabled={running} onChange={(event) => setExpected(event.target.value)}>
+              <option value="eligible">Eligible</option>
+              <option value="not_eligible">Below threshold</option>
+              <option value="revoked">Revoked</option>
+            </select>
+          </label>
+        </div>
+        <button className="btn btn-primary" disabled={running || !credentialId.trim()}>{running ? 'Checking…' : 'Run marksheet test'}</button>
+      </form>
+      <div role="status">{report}</div>
+    </section>
+  );
+}
+
 export default function DemoTestPage({ showToast }) {
   // Tamper Test State (Part B)
   const [tamperCredId, setTamperCredId] = useState('');
@@ -65,11 +115,12 @@ export default function DemoTestPage({ showToast }) {
           Demo Test Lab
         </h1>
         <p style={{ color: 'var(--text-secondary)', marginTop: 8 }}>
-          Run all 8 parts of the pre-demo test checklist. Use this page to demonstrate tamper detection (Part B), GDPR erasure, and edge case behavior to your examiners.
+          Compare an expected result with the verifier’s decision, or use the guide below to test other cases.
         </p>
       </div>
 
-      {/* PART B — Tamper Detection */}
+      <MarksheetTest />
+      {import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_TAMPERING === 'true' && (
       <div className="glass-panel" style={{ borderColor: 'rgba(244,63,94,0.3)', marginBottom: 24 }}>
         <div className="panel-header">
           <h2 className="panel-title">
@@ -109,7 +160,7 @@ export default function DemoTestPage({ showToast }) {
               <AlertTriangle size={16} />
               {tamperLoading ? 'Tampering...' : 'Step 1: Tamper Data (No Re-sign)'}
             </button>
-            {tamperResult && (
+            {tamperResult?.success && (
               <button className="btn btn-primary" style={{ width: '100%' }} onClick={handleVerifyAfterTamper} disabled={verifyLoading}>
                 <ShieldAlert size={16} />
                 {verifyLoading ? 'Verifying...' : 'Step 2: Verify — Should Fail!'}
@@ -120,7 +171,7 @@ export default function DemoTestPage({ showToast }) {
           <div>
             {tamperResult && (
               <div style={{ background: 'rgba(244,63,94,0.1)', border: '1px solid rgba(244,63,94,0.3)', borderRadius: 12, padding: 16, marginBottom: 12 }}>
-                <div style={{ fontWeight: 700, color: 'var(--accent-rose)', marginBottom: 8 }}>⚠️ Tamper Applied</div>
+                <div style={{ fontWeight: 700, color: 'var(--accent-rose)', marginBottom: 8 }}>{tamperResult.success ? 'Tamper applied' : 'Demo request failed'}</div>
                 <div style={{ fontSize: '0.85rem', color: 'var(--text-secondary)' }}>{tamperResult.message}</div>
               </div>
             )}
@@ -166,6 +217,8 @@ export default function DemoTestPage({ showToast }) {
           </div>
         </div>
       </div>
+
+      )}
 
       {/* Edge Case Reference Guide */}
       <div className="glass-panel">

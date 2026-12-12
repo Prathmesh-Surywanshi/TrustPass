@@ -56,7 +56,7 @@ export default function App() {
                   <Route path="/holder" element={<RoleGate account={account} roles={['holder']}><HolderDashboard account={account} onAccountUpdate={setAccount} showToast={showToast} /></RoleGate>} />
                   <Route path="/verifier" element={<RoleGate account={account} roles={['verifier']}><VerifierDashboard account={account} showToast={showToast} /></RoleGate>} />
                   <Route path="/audit" element={<AuditLedgerPage />} />
-                  {import.meta.env.DEV && import.meta.env.VITE_ENABLE_DEMO_TAMPERING === 'true' && <Route path="/demo-test" element={<RoleGate account={account} roles={['verifier']}><DemoTestPage showToast={showToast} /></RoleGate>} />}
+                  <Route path="/demo-test" element={<RoleGate account={account} roles={['verifier']}><DemoTestPage showToast={showToast} /></RoleGate>} />
                   <Route path="*" element={<Navigate to={homeForRole(account.role)} replace />} />
                 </Routes>
               </main>
